@@ -1,4 +1,24 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: byos_postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-password}
+      - POSTGRES_DB=byos_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - byos_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   byos-next:
     build:
       context: .
@@ -9,13 +29,16 @@ services:
     env_file:
       - .env
     environment:
-      - DATABASE_URL=${DATABASE_URL}
+      - DATABASE_URL=postgres://postgres:${POSTGRES_PASSWORD:-password}@postgres:5432/byos_db?sslmode=disable
       - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET}
       - BETTER_AUTH_URL=${BETTER_AUTH_URL:-http://localhost:4000}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks:
       - byos_network
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
 
   cloudflared:
@@ -29,6 +52,10 @@ services:
       - byos_network
     depends_on:
       - byos-next
+
+volumes:
+  postgres_data:
+    driver: local
 
 networks:
   byos_network:
