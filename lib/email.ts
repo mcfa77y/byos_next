@@ -19,9 +19,9 @@ interface SendEmailOptions {
 
 export async function sendEmail(options: SendEmailOptions): Promise<void> {
 	const resendApiKey = process.env.RESEND_API_KEY;
-	const from = process.env.EMAIL_FROM;
+	const from = process.env.EMAIL_FROM || "onboarding@resend.dev";
 
-	if (resendApiKey && from) {
+	if (resendApiKey) {
 		const response = await fetch("https://api.resend.com/emails", {
 			method: "POST",
 			headers: {
@@ -37,7 +37,10 @@ export async function sendEmail(options: SendEmailOptions): Promise<void> {
 			}),
 		});
 		if (!response.ok) {
-			throw new Error(`Resend email failed with status ${response.status}`);
+			const errorText = await response.text().catch(() => "");
+			throw new Error(
+				`Resend email failed with status ${response.status}: ${errorText}`,
+			);
 		}
 		return;
 	}

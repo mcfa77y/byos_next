@@ -75,7 +75,7 @@ export function PlaylistFrameSettings({
 					value={frame.screen_id}
 					onValueChange={(value) => onUpdate(frame.id, { screen_id: value })}
 				>
-					<SelectTrigger id={`screen-${frame.id}`}>
+					<SelectTrigger id={`screen-${frame.id}`} className="w-full">
 						<SelectValue placeholder="Select a screen" />
 					</SelectTrigger>
 					<SelectContent>

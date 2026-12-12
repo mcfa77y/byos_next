@@ -21,6 +21,8 @@ export const reactRecipeLoaders: Record<string, RecipeModuleLoader> = {
 		),
 	"simple-text": () =>
 		import("../../app/(app)/recipes/screens/simple-text/simple-text"),
+	"softer-world": () =>
+		import("../../app/(app)/recipes/screens/softer-world/softer-world"),
 	weather: () => import("../../app/(app)/recipes/screens/weather/weather"),
 	"weather-curve": () =>
 		import("../../app/(app)/recipes/screens/weather-curve/weather-curve"),
@@ -38,6 +40,7 @@ export const reactRecipeSlugs = [
 	"not-found",
 	"responsive-example",
 	"simple-text",
+	"softer-world",
 	"weather",
 	"weather-curve",
 	"wikipedia",

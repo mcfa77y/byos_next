@@ -1,14 +1,15 @@
 "use client";
 
 import { Film, Plus } from "lucide-react";
-import type { Playlist, PlaylistItem, Recipe } from "@/lib/types";
+import type { CatalogRecipe } from "@/lib/recipes/catalog";
+import type { Playlist, PlaylistItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { PlaylistReelCard } from "./playlist-reel-card";
 
 interface PlaylistListProps {
 	playlists: Playlist[];
 	playlistItems: PlaylistItem[];
-	recipes: Recipe[];
+	recipes: CatalogRecipe[];
 	onEditPlaylist?: (playlist: Playlist) => void;
 	onDeletePlaylist?: (playlistId: string) => void;
 	onCreatePlaylist?: () => void;

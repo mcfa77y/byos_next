@@ -17,8 +17,8 @@ import {
 	type SqlExecutionState,
 	type SqlExecutionStatus,
 } from "@/app/actions/execute-sql";
-import { SQL_STATEMENTS } from "@/lib/database/sql-statements";
 import { Button } from "@/components/ui/button";
+import { SQL_STATEMENTS } from "@/lib/database/sql-statements";
 
 export function DbInitializer({
 	databaseConfigured,
