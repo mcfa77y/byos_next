@@ -52,12 +52,27 @@ function createAuth() {
 		}
 	}
 
+	const extraOrigins = process.env.BETTER_AUTH_TRUSTED_ORIGINS
+		? process.env.BETTER_AUTH_TRUSTED_ORIGINS.split(",").map((s) => s.trim())
+		: [];
+
+	const trustedOrigins = [
+		...extraOrigins,
+		"http://localhost:*",
+		"http://127.0.0.1:*",
+		"http://192.168.*:*",
+		"http://10.*:*",
+		"http://172.16.*:*",
+		"http://172.17.*:*",
+		"http://172.18.*:*",
+		"http://172.19.*:*",
+		"http://172.2*.*:*",
+		"http://172.3*.*:*",
+	];
+
 	return betterAuth({
 		baseURL: getAppBaseUrl().origin,
-		trustedOrigins:
-			process.env.NODE_ENV === "development"
-				? ["http://localhost:*", "http://127.0.0.1:*"]
-				: undefined,
+		trustedOrigins,
 		database: pool,
 		emailAndPassword: {
 			enabled: true,
