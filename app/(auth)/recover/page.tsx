@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { authClient } from "@/lib/auth/auth-client";
+import { authClient, getAuthErrorMessage } from "@/lib/auth/auth-client";
 
 export default function RecoverPage() {
 	return (
@@ -59,8 +59,10 @@ function RecoverPageContent() {
 
 			if (requestError) {
 				setErrorMessage(
-					requestError.message ||
+					getAuthErrorMessage(
+						requestError,
 						"Failed to send reset email. Please try again.",
+					),
 				);
 				setIsLoading(false);
 				return;
@@ -108,7 +110,10 @@ function RecoverPageContent() {
 
 			if (resetError) {
 				setErrorMessage(
-					resetError.message || "Failed to reset password. Please try again.",
+					getAuthErrorMessage(
+						resetError,
+						"Failed to reset password. Please try again.",
+					),
 				);
 				setIsLoading(false);
 				return;

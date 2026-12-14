@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { authClient } from "@/lib/auth/auth-client";
+import { authClient, getAuthErrorMessage } from "@/lib/auth/auth-client";
 
 interface SignInFormProps {
 	dbReady: boolean;
@@ -38,7 +38,12 @@ export default function SignInForm({ dbReady, dbError }: SignInFormProps) {
 			});
 
 			if (authError) {
-				setError(authError.message || "Failed to sign in. Please try again.");
+				setError(
+					getAuthErrorMessage(
+						authError,
+						"Failed to sign in. Please try again.",
+					),
+				);
 				setIsLoading(false);
 				return;
 			}

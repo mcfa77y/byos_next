@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { authClient } from "@/lib/auth/auth-client";
+import { authClient, getAuthErrorMessage } from "@/lib/auth/auth-client";
 
 export default function SignUpForm() {
 	const [email, setEmail] = useState("");
@@ -48,7 +48,12 @@ export default function SignUpForm() {
 			});
 
 			if (authError) {
-				setError(authError.message || "Failed to sign up. Please try again.");
+				setError(
+					getAuthErrorMessage(
+						authError,
+						"Failed to sign up. Please try again.",
+					),
+				);
 				setIsLoading(false);
 				return;
 			}

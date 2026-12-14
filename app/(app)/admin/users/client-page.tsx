@@ -55,7 +55,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { authClient } from "@/lib/auth/auth-client";
+import { authClient, getAuthErrorMessage } from "@/lib/auth/auth-client";
 
 interface User {
 	id: string;
@@ -130,7 +130,9 @@ export default function AdminUsersClientPage() {
 				role: newUser.role as "admin" | "user",
 			});
 			if (response.error) {
-				toast.error(response.error.message || "Failed to create user");
+				toast.error(
+					getAuthErrorMessage(response.error, "Failed to create user"),
+				);
 				return;
 			}
 			toast.success("User created successfully");
@@ -149,7 +151,9 @@ export default function AdminUsersClientPage() {
 				role,
 			});
 			if (response.error) {
-				toast.error(response.error.message || "Failed to update role");
+				toast.error(
+					getAuthErrorMessage(response.error, "Failed to update role"),
+				);
 				return;
 			}
 			toast.success(`Role updated to ${role}`);
@@ -166,7 +170,7 @@ export default function AdminUsersClientPage() {
 				banReason: "Banned by admin",
 			});
 			if (response.error) {
-				toast.error(response.error.message || "Failed to ban user");
+				toast.error(getAuthErrorMessage(response.error, "Failed to ban user"));
 				return;
 			}
 			toast.success("User banned");
@@ -182,7 +186,9 @@ export default function AdminUsersClientPage() {
 				userId,
 			});
 			if (response.error) {
-				toast.error(response.error.message || "Failed to unban user");
+				toast.error(
+					getAuthErrorMessage(response.error, "Failed to unban user"),
+				);
 				return;
 			}
 			toast.success("User unbanned");
@@ -199,7 +205,9 @@ export default function AdminUsersClientPage() {
 				userId: selectedUser.id,
 			});
 			if (response.error) {
-				toast.error(response.error.message || "Failed to delete user");
+				toast.error(
+					getAuthErrorMessage(response.error, "Failed to delete user"),
+				);
 				return;
 			}
 			toast.success("User deleted");

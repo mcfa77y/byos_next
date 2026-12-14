@@ -12,6 +12,57 @@ const BYOS_MONO_USER_ID = "byos_mono_user";
 const FIRST_ADMIN_LOCK_NAMESPACE = 20260623;
 const FIRST_ADMIN_LOCK_KEY = 1;
 
+export const DEFAULT_TRUSTED_ORIGIN_PATTERNS = [
+	"localhost:*",
+	"127.0.0.1:*",
+	"192.168.*:*",
+	"10.*:*",
+	"172.16.*:*",
+	"172.17.*:*",
+	"172.18.*:*",
+	"172.19.*:*",
+	"172.2*.*:*",
+	"172.3*.*:*",
+	"http://localhost:*",
+	"https://localhost:*",
+	"http://localhost",
+	"https://localhost",
+	"http://127.0.0.1:*",
+	"https://127.0.0.1:*",
+	"http://127.0.0.1",
+	"https://127.0.0.1",
+	"http://192.168.*:*",
+	"https://192.168.*:*",
+	"http://10.*:*",
+	"https://10.*:*",
+	"http://172.16.*:*",
+	"http://172.17.*:*",
+	"http://172.18.*:*",
+	"http://172.19.*:*",
+	"http://172.2*.*:*",
+	"http://172.3*.*:*",
+];
+
+export function getTrustedOrigins(
+	extraOrigins: string[] = [],
+	request?: Request,
+): string[] {
+	const origins = new Set([
+		...extraOrigins,
+		...DEFAULT_TRUSTED_ORIGIN_PATTERNS,
+	]);
+	if (request) {
+		const host =
+			request.headers.get("x-forwarded-host") || request.headers.get("host");
+		if (host) {
+			origins.add(`http://${host}`);
+			origins.add(`https://${host}`);
+			origins.add(host);
+		}
+	}
+	return Array.from(origins);
+}
+
 function createAuth() {
 	if (!AUTH_ENABLED) {
 		return null;
@@ -56,19 +107,8 @@ function createAuth() {
 		? process.env.BETTER_AUTH_TRUSTED_ORIGINS.split(",").map((s) => s.trim())
 		: [];
 
-	const trustedOrigins = [
-		...extraOrigins,
-		"http://localhost:*",
-		"http://127.0.0.1:*",
-		"http://192.168.*:*",
-		"http://10.*:*",
-		"http://172.16.*:*",
-		"http://172.17.*:*",
-		"http://172.18.*:*",
-		"http://172.19.*:*",
-		"http://172.2*.*:*",
-		"http://172.3*.*:*",
-	];
+	const trustedOrigins = (request?: Request) =>
+		getTrustedOrigins(extraOrigins, request);
 
 	return betterAuth({
 		baseURL: getAppBaseUrl().origin,
