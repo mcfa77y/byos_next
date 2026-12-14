@@ -65,3 +65,6 @@ data/trmnl/models.local.json
 # SonarQube
 .scannerwork/
 .sonar/
+
+# Recipe previews
+preview-*.html
