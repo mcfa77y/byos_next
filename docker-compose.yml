@@ -3,8 +3,9 @@ services:
     image: postgres:16-alpine
     container_name: byos_postgres
     restart: unless-stopped
+    shm_size: 128mb
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     environment:
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-password}
@@ -18,12 +19,18 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   byos-next:
     build:
       context: .
       dockerfile: Dockerfile
     container_name: byos_next_app
+    restart: unless-stopped
     ports:
       - "4000:3000"
     env_file:
@@ -39,10 +46,24 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"require('http').get('http://127.0.0.1:3000/api/ips', (r) => process.exit(r.statusCode === 200 ? 0 : 1))\""]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
 
   cloudflared:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2026.11.0
     container_name: byos_cloudflared
     restart: unless-stopped
     command: tunnel run
@@ -51,7 +72,13 @@ services:
     networks:
       - byos_network
     depends_on:
-      - byos-next
+      byos-next:
+        condition: service_healthy
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   postgres_data:
