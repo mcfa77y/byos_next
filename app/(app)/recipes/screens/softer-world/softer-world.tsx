@@ -60,6 +60,7 @@ export default function SofterWorld({
 						alt={`A Softer World #${data.comicId}`}
 						width={maxImgWidth}
 						height={maxImgHeight}
+						style={{ objectFit: "contain" }}
 						className="max-h-[80%] max-w-full object-contain"
 					/>
 				</div>
@@ -87,7 +88,8 @@ export const definition: RecipeDefinition<
 		category: "display-components",
 		version: "0.1.0",
 		renderSettings: {
-			imageDither: "floyd-steinberg",
+			// imageDither: "floyd-steinberg",
+			imageDither: false,
 		},
 	},
 	paramsSchema,

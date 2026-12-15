@@ -29,6 +29,7 @@ export const trmnlModelSchema = z.object({
 	offset_y: z.number(),
 	kind: z.string().optional(),
 	palette_ids: z.array(z.string()),
+	default_palette_id: z.string().optional(),
 	preview_white_point: z.string().optional(),
 	image_size_limit: z.number().nullish(),
 	image_upload_supported: z.boolean().optional(),

@@ -130,6 +130,7 @@ async function writeSnapshot(
 	resource: RegistryResource,
 	data: unknown,
 ): Promise<void> {
+	if (process.env.NODE_ENV === "test") return;
 	try {
 		await fs.mkdir(DATA_DIR, { recursive: true });
 		const file = path.join(DATA_DIR, `${resource}.json`);
@@ -205,6 +206,9 @@ export async function getRegistry(
 export function createRegistryRouteHandler(resource: RegistryResource) {
 	return async function GET(): Promise<Response> {
 		try {
+			if (resource === "models") {
+				return Response.json({ data: await listModels() });
+			}
 			return Response.json(await getRegistry(resource));
 		} catch (error) {
 			return Response.json(
