@@ -15,6 +15,8 @@ export type PrepareImageForDeviceInput = {
 	width?: number;
 	height?: number;
 	dither?: "floyd-steinberg";
+	fit?: "fill" | "inside" | "cover" | "contain";
+	filter?: string;
 };
 
 export type PreparedDeviceImage = {
@@ -58,18 +60,50 @@ async function normalizeImageToPng({
 	buffer,
 	width,
 	height,
+	fit,
+	filter,
 }: {
 	buffer: Buffer;
 	width?: number;
 	height?: number;
+	fit?: "fill" | "inside" | "cover" | "contain";
+	filter?: string;
 }): Promise<Buffer> {
 	const targetWidth = normalizeDimension(width);
 	const targetHeight = normalizeDimension(height);
 	let image = sharp(buffer).rotate().flatten({ background: "#ffffff" });
 
+	if (filter) {
+		if (filter.includes("grayscale")) {
+			image = image.grayscale();
+		}
+		const contrastMatch = filter.match(/contrast\(([\d.]+)\)/);
+		const brightnessMatch = filter.match(/brightness\(([\d.]+)\)/);
+		const gammaMatch = filter.match(/gamma\(([\d.]+)\)/);
+
+		if (contrastMatch || brightnessMatch) {
+			const contrast = contrastMatch ? Number.parseFloat(contrastMatch[1]) : 1;
+			const brightness = brightnessMatch
+				? Number.parseFloat(brightnessMatch[1])
+				: 1;
+			image = image.linear(contrast, 128 * (brightness - contrast));
+		}
+		if (gammaMatch) {
+			const gamma = Number.parseFloat(gammaMatch[1]);
+			if (gamma > 0) image = image.gamma(gamma);
+		}
+		const saturateMatch = filter.match(/saturate\(([\d.]+)\)/);
+		if (saturateMatch) {
+			const saturation = Number.parseFloat(saturateMatch[1]);
+			if (saturation >= 0) image = image.modulate({ saturation });
+		}
+	}
+
 	if (targetWidth || targetHeight) {
+		const resizeFit =
+			fit === "fill" ? "fill" : fit === "cover" ? "cover" : "inside";
 		image = image.resize(targetWidth, targetHeight, {
-			fit: targetWidth && targetHeight ? "fill" : "inside",
+			fit: resizeFit,
 			withoutEnlargement: false,
 		});
 	}
@@ -83,12 +117,16 @@ export async function prepareImageForDevice({
 	width,
 	height,
 	dither = "floyd-steinberg",
+	fit,
+	filter,
 }: PrepareImageForDeviceInput): Promise<PreparedDeviceImage> {
 	const source = await loadImageSource(src);
 	const normalized = await normalizeImageToPng({
 		buffer: source,
 		width,
 		height,
+		fit,
+		filter,
 	});
 	const target = resolveDeviceRenderTarget(profile.palette);
 

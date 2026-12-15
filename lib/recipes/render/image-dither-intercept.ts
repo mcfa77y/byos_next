@@ -14,13 +14,6 @@ type ImageProps = {
 	[key: string]: unknown;
 };
 
-type PreparedImageEntry = {
-	id: string;
-	src: string;
-	width?: number;
-	height?: number;
-};
-
 type FunctionComponent = (props: Record<string, unknown>) => React.ReactNode;
 
 function isSkippableImageSrc(src: string): boolean {
@@ -42,15 +35,44 @@ function numericDimension(value: unknown): number | undefined {
 	return match ? Number.parseFloat(match[1]) : undefined;
 }
 
-function getImageDimensions(props: ImageProps): {
+function getImageStyles(props: ImageProps): {
 	width?: number;
 	height?: number;
+	fit?: "fill" | "inside" | "cover" | "contain";
+	filter?: string;
 } {
+	const objectFit =
+		(typeof props.style?.objectFit === "string"
+			? props.style.objectFit
+			: undefined) ??
+		(typeof props.className === "string" &&
+		props.className.includes("object-contain")
+			? "contain"
+			: typeof props.className === "string" &&
+					props.className.includes("object-cover")
+				? "cover"
+				: typeof props.className === "string" &&
+						props.className.includes("object-fill")
+					? "fill"
+					: undefined);
+
+	const filter =
+		typeof props.style?.filter === "string" ? props.style.filter : undefined;
+
 	return {
 		width:
 			numericDimension(props.width) ?? numericDimension(props.style?.width),
 		height:
 			numericDimension(props.height) ?? numericDimension(props.style?.height),
+		fit:
+			objectFit === "contain"
+				? "inside"
+				: objectFit === "cover"
+					? "cover"
+					: objectFit === "fill"
+						? "fill"
+						: undefined,
+		filter,
 	};
 }
 
@@ -59,17 +81,21 @@ async function prepareSrc({
 	policy,
 	width,
 	height,
+	fit,
+	filter,
 	cache,
 }: {
 	src: string;
 	policy: ImageDitherPolicy;
 	width?: number;
 	height?: number;
+	fit?: "fill" | "inside" | "cover" | "contain";
+	filter?: string;
 	cache: Map<string, Promise<string>>;
 }): Promise<string> {
 	if (policy.mode === "off" || isSkippableImageSrc(src)) return src;
 
-	const key = `${src}|${width ?? ""}|${height ?? ""}`;
+	const key = `${src}|${width ?? ""}|${height ?? ""}|${fit ?? ""}|${filter ?? ""}`;
 	const cached = cache.get(key);
 	if (cached) return cached;
 
@@ -78,6 +104,8 @@ async function prepareSrc({
 		profile: policy.profile,
 		width,
 		height,
+		fit,
+		filter,
 		dither: "floyd-steinberg",
 	})
 		.then((image) => image.dataUrl)
@@ -94,12 +122,16 @@ async function rewriteSrcSet({
 	policy,
 	width,
 	height,
+	fit,
+	filter,
 	cache,
 }: {
 	srcSet: string;
 	policy: ImageDitherPolicy;
 	width?: number;
 	height?: number;
+	fit?: "fill" | "inside" | "cover" | "contain";
+	filter?: string;
 	cache: Map<string, Promise<string>>;
 }): Promise<string> {
 	const candidates = srcSet
@@ -110,7 +142,15 @@ async function rewriteSrcSet({
 		candidates.map(async (candidate) => {
 			const [src, ...descriptors] = candidate.split(/\s+/);
 			if (!src) return candidate;
-			const nextSrc = await prepareSrc({ src, policy, width, height, cache });
+			const nextSrc = await prepareSrc({
+				src,
+				policy,
+				width,
+				height,
+				fit,
+				filter,
+				cache,
+			});
 			return [nextSrc, ...descriptors].join(" ");
 		}),
 	);
@@ -142,13 +182,13 @@ async function rewriteNode(
 	}
 
 	const nextProps: ImageProps = { ...props };
-	const dimensions = getImageDimensions(props);
+	const styles = getImageStyles(props);
 
 	if (type === "img" && typeof props.src === "string") {
 		nextProps.src = await prepareSrc({
 			src: props.src,
 			policy,
-			...dimensions,
+			...styles,
 			cache,
 		});
 	}
@@ -160,7 +200,7 @@ async function rewriteNode(
 		nextProps.srcSet = await rewriteSrcSet({
 			srcSet: props.srcSet,
 			policy,
-			...dimensions,
+			...styles,
 			cache,
 		});
 	}
@@ -196,13 +236,24 @@ export async function rewritePageImagesForDevice(
 		Array.from(document.images)
 			.map((image, index) => {
 				const rect = image.getBoundingClientRect();
+				const computed = window.getComputedStyle(image);
 				const id = `byos-device-image-${index}`;
 				image.setAttribute("data-byos-device-image-id", id);
+				const objectFit = computed.objectFit;
 				return {
 					id,
 					src: image.currentSrc || image.src,
 					width: Math.round(rect.width),
 					height: Math.round(rect.height),
+					fit:
+						objectFit === "contain"
+							? ("inside" as const)
+							: objectFit === "cover"
+								? ("cover" as const)
+								: objectFit === "fill"
+									? ("fill" as const)
+									: undefined,
+					filter: computed.filter !== "none" ? computed.filter : undefined,
 				};
 			})
 			.filter((image) => image.src),
@@ -210,13 +261,15 @@ export async function rewritePageImagesForDevice(
 
 	const cache = new Map<string, Promise<string>>();
 	const replacements = await Promise.all(
-		(images as PreparedImageEntry[]).map(async (image) => ({
+		images.map(async (image) => ({
 			id: image.id,
 			src: await prepareSrc({
 				src: image.src,
 				policy,
 				width: image.width,
 				height: image.height,
+				fit: image.fit,
+				filter: image.filter,
 				cache,
 			}),
 		})),
