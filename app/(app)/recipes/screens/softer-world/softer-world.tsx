@@ -62,8 +62,7 @@ export default function SofterWorld({
 						height={maxImgHeight}
 						style={{
 							objectFit: "contain",
-							filter:
-								"contrast(1.35) brightness(1.15) saturate(1.1) sharpen(1)",
+							filter: "contrast(1.35) brightness(1.15) saturate(1.1)",
 						}}
 						className="max-h-[80%] max-w-full object-contain"
 					/>

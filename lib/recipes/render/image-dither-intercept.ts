@@ -191,6 +191,15 @@ async function rewriteNode(
 			...styles,
 			cache,
 		});
+		if (
+			nextProps.src !== props.src &&
+			nextProps.style &&
+			typeof nextProps.style === "object" &&
+			"filter" in nextProps.style
+		) {
+			const { filter: _filter, ...restStyle } = nextProps.style;
+			nextProps.style = restStyle;
+		}
 	}
 
 	if (
@@ -203,6 +212,15 @@ async function rewriteNode(
 			...styles,
 			cache,
 		});
+		if (
+			nextProps.srcSet !== props.srcSet &&
+			nextProps.style &&
+			typeof nextProps.style === "object" &&
+			"filter" in nextProps.style
+		) {
+			const { filter: _filter, ...restStyle } = nextProps.style;
+			nextProps.style = restStyle;
+		}
 	}
 
 	if (props.children) {

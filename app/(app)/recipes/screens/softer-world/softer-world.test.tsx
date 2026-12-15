@@ -1,3 +1,4 @@
+import { fromJsx } from "@takumi-rs/helpers/jsx";
 import React from "react";
 import SofterWorld, {
 	dataSchema,
@@ -47,5 +48,20 @@ describe("A Softer World recipe", () => {
 		expect(rendered).toBeDefined();
 		expect(React.isValidElement(rendered)).toBe(true);
 		expect(React.isValidElement(rendered.props.children)).toBe(true);
+	});
+
+	it("renders with valid CSS filter syntax compatible with Takumi", async () => {
+		const rendered = SofterWorld({
+			data: {
+				comicId: 42,
+				imageUrl: "https://www.asofterworld.com/clean/test.jpg",
+				hoverText: "Test",
+			},
+			width: 800,
+			height: 480,
+		});
+
+		const { node } = await fromJsx(rendered);
+		expect(node).toBeDefined();
 	});
 });
