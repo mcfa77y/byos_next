@@ -48,8 +48,8 @@ export default function SofterWorld({
 			height={screenProfile.logicalHeight}
 		>
 			<div className="flex h-full w-full flex-col items-center justify-between bg-white p-4 text-black">
-				<div className="flex w-full items-center justify-between border-b border-black pb-1 text-lg uppercase tracking-wider">
-					<span className="font-bold">A Softer World</span>
+				<div className="flex w-full items-center justify-between border-b-2 border-black pb-1 text-lg uppercase tracking-wider font-bold">
+					<span>A Softer World</span>
 					<span>#{data.comicId}</span>
 				</div>
 
@@ -62,14 +62,15 @@ export default function SofterWorld({
 						height={maxImgHeight}
 						style={{
 							objectFit: "contain",
-							filter: "contrast(1.1) brightness(1.05) saturate(1.15)",
+							filter:
+								"contrast(1.35) brightness(1.15) saturate(1.1) sharpen(1)",
 						}}
 						className="max-h-[80%] max-w-full object-contain"
 					/>
 				</div>
 
 				{data.hoverText ? (
-					<div className="w-full border-t border-black pt-1 text-center text-lg italic">
+					<div className="w-full border-t-2 border-black pt-1 text-center text-xl font-semibold italic">
 						&ldquo;{data.hoverText}&rdquo;
 					</div>
 				) : null}

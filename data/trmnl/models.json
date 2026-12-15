@@ -449,8 +449,8 @@
       "description": "Inky Impression 7.3",
       "width": 800,
       "height": 480,
-      "colors": 7,
-      "bit_depth": 4,
+      "colors": 2,
+      "bit_depth": 1,
       "scale_factor": 1,
       "rotation": 0,
       "mime_type": "image/png",
@@ -458,11 +458,11 @@
       "offset_y": 0,
       "kind": "byod",
       "palette_ids": [
+        "bw",
         "color-7a",
-        "color-6a",
-        "bw"
+        "color-6a"
       ],
-      "default_palette_id": "color-7a",
+      "default_palette_id": "bw",
       "preview_white_point": "limited",
       "image_size_limit": null,
       "image_upload_supported": true,
@@ -3708,6 +3708,28 @@
           ]
         ]
       }
+    },
+    {
+      "name": "vestaboard_note",
+      "label": "Vestaboard Note",
+      "description": "Vestaboard Note",
+      "width": 15,
+      "height": 3,
+      "colors": 16777216,
+      "bit_depth": 24,
+      "scale_factor": 1,
+      "rotation": 0,
+      "mime_type": "image/png",
+      "offset_x": 0,
+      "offset_y": 0,
+      "kind": "vestaboard",
+      "palette_ids": [
+        "color-24bit"
+      ],
+      "default_palette_id": "color-24bit",
+      "preview_white_point": "true_white",
+      "image_size_limit": null,
+      "image_upload_supported": false
     }
   ]
 }

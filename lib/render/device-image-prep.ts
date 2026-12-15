@@ -89,6 +89,11 @@ function applyImageFilter(image: sharp.Sharp, filter: string): sharp.Sharp {
 		result = result.modulate({ saturation });
 	}
 
+	if (filter.includes("sharpen")) {
+		const sigma = parseFilterParam(/sharpen\(([\d.]+)\)/, filter);
+		result = sigma ? result.sharpen({ sigma }) : result.sharpen();
+	}
+
 	return result;
 }
 
@@ -123,7 +128,7 @@ async function normalizeImageToPng({
 		const resizeFit = resolveResizeFit(fit);
 		image = image.resize(targetWidth, targetHeight, {
 			fit: resizeFit,
-			withoutEnlargement: false,
+			withoutEnlargement: fit === "inside",
 		});
 	}
 
