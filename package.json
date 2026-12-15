@@ -27,6 +27,8 @@
 		"build": "next build",
 		"start": "sh scripts/start-standalone.sh",
 		"port": "node scripts/get-port.js",
+		"docker:build": "docker compose build byos-next",
+		"docker:redeploy": "docker compose up -d --build byos-next",
 		"docker:logs": "docker compose logs -f",
 		"docker:logs:app": "docker compose logs -f byos-next",
 		"lint": "oxlint && biome check ./app ./components ./lib ./utils ./hooks",
