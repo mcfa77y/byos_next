@@ -371,6 +371,7 @@ export async function addUserDevice(input: {
 					friendly_id: friendlyId,
 					api_key: apiKey,
 					user_id: userId,
+					screen: DEFAULT_DEVICE_SCREEN,
 					refresh_schedule: serializeRefreshSchedule(
 						createDefaultRefreshSchedule(),
 					),
