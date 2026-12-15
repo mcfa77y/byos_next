@@ -26,5 +26,19 @@
 		},
 		"version": "0.1.0",
 		"category": "font-tools"
+	},
+	"color-image-ditherer": {
+		"title": "Color Image Ditherer",
+		"description": "Dither color images into discrete hardware and retro palettes (Inky Impression 7-color e-ink, Spectra 6, PICO-8, CGA, Game Boy, and custom hex palettes) using perceptual CIELAB color matching and error diffusion.",
+		"category": "image-tools",
+		"tags": ["image", "color", "dithering", "e-ink", "retro", "palette"],
+		"version": "0.1.0",
+		"author": {
+			"name": "Mangle Kuo",
+			"github": "ghcpuman902"
+		},
+		"createdAt": "2026-12-15T00:00:00Z",
+		"updatedAt": "2026-12-15T00:00:00Z",
+		"published": true
 	}
 }
