@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import type { z } from "zod";
 import type { dataSchema, paramsSchema } from "./softer-world";
 
@@ -14,7 +15,7 @@ export async function getSofterWorldData(
 ): Promise<z.infer<typeof dataSchema>> {
 	let comicId = params?.comicId ?? 0;
 	if (!comicId || comicId < 1 || comicId > LATEST_COMIC_ID) {
-		comicId = Math.floor(Math.random() * LATEST_COMIC_ID) + 1;
+		comicId = randomInt(1, LATEST_COMIC_ID + 1);
 	}
 
 	try {
@@ -31,11 +32,11 @@ export async function getSofterWorldData(
 		const html = await res.text();
 
 		const match =
-			html.match(
-				/<div id="comicimg"[^>]*>[\s\S]*?<img[^>]+src=["']([^"']+)["'][^>]+title=["']([^"']*)["']/,
-			) ||
-			html.match(
-				/<div id="comicimg"[^>]*>[\s\S]*?<img[^>]+title=["']([^"']*)["'][^>]+src=["']([^"']+)["']/,
+			/<div id="comicimg"[^>]*>[\s\S]*?<img[^>]+src=["']([^"']+)["'][^>]+title=["']([^"']*)["']/.exec(
+				html,
+			) ??
+			/<div id="comicimg"[^>]*>[\s\S]*?<img[^>]+title=["']([^"']*)["'][^>]+src=["']([^"']+)["']/.exec(
+				html,
 			);
 
 		if (match) {

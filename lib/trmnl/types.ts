@@ -69,14 +69,15 @@ const trmnlPaletteBaseSchema = z.object({
 	channel_bit_depth: z.number().optional(),
 });
 
+function getChannelBitDepth(paletteId: string): number | null {
+	if (paletteId === "color-12bit") return 4;
+	if (paletteId === "color-24bit") return 8;
+	return null;
+}
+
 export const trmnlPaletteSchema = trmnlPaletteBaseSchema.transform(
 	(palette) => {
-		const channelBitDepth =
-			palette.id === "color-12bit"
-				? 4
-				: palette.id === "color-24bit"
-					? 8
-					: null;
+		const channelBitDepth = getChannelBitDepth(palette.id);
 		if (!channelBitDepth) return palette;
 		return {
 			...palette,

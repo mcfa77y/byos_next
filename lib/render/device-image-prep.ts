@@ -9,13 +9,15 @@ import {
 	resolveDeviceRenderTarget,
 } from "@/lib/trmnl/palette-colors";
 
+export type ImageFitMode = "fill" | "inside" | "cover" | "contain";
+
 export type PrepareImageForDeviceInput = {
 	src: string | Buffer | Uint8Array;
 	profile: DeviceProfile;
 	width?: number;
 	height?: number;
 	dither?: "floyd-steinberg";
-	fit?: "fill" | "inside" | "cover" | "contain";
+	fit?: ImageFitMode;
 	filter?: string;
 };
 
@@ -25,7 +27,7 @@ export type PreparedDeviceImage = {
 };
 
 function parseDataUrl(src: string): Buffer | null {
-	const match = src.match(/^data:([^;,]+)?(;base64)?,(.*)$/);
+	const match = /^data:([^;,]+)?(;base64)?,(.*)$/.exec(src);
 	if (!match) return null;
 	const [, , base64Flag, payload = ""] = match;
 	return base64Flag
@@ -56,6 +58,46 @@ function normalizeDimension(value: number | undefined): number | undefined {
 	return Math.round(value);
 }
 
+function parseFilterParam(regex: RegExp, filter: string): number | undefined {
+	const match = regex.exec(filter);
+	if (!match?.[1]) return undefined;
+	const parsed = Number.parseFloat(match[1]);
+	return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+function applyImageFilter(image: sharp.Sharp, filter: string): sharp.Sharp {
+	let result = image;
+	if (filter.includes("grayscale")) {
+		result = result.grayscale();
+	}
+
+	const contrast = parseFilterParam(/contrast\(([\d.]+)\)/, filter);
+	const brightness = parseFilterParam(/brightness\(([\d.]+)\)/, filter);
+	if (contrast !== undefined || brightness !== undefined) {
+		const c = contrast ?? 1;
+		const b = brightness ?? 1;
+		result = result.linear(c, 128 * (b - c));
+	}
+
+	const gamma = parseFilterParam(/gamma\(([\d.]+)\)/, filter);
+	if (gamma && gamma > 0) {
+		result = result.gamma(gamma);
+	}
+
+	const saturation = parseFilterParam(/saturate\(([\d.]+)\)/, filter);
+	if (saturation !== undefined && saturation >= 0) {
+		result = result.modulate({ saturation });
+	}
+
+	return result;
+}
+
+function resolveResizeFit(fit?: ImageFitMode): "fill" | "inside" | "cover" {
+	if (fit === "fill") return "fill";
+	if (fit === "cover") return "cover";
+	return "inside";
+}
+
 async function normalizeImageToPng({
 	buffer,
 	width,
@@ -66,7 +108,7 @@ async function normalizeImageToPng({
 	buffer: Buffer;
 	width?: number;
 	height?: number;
-	fit?: "fill" | "inside" | "cover" | "contain";
+	fit?: ImageFitMode;
 	filter?: string;
 }): Promise<Buffer> {
 	const targetWidth = normalizeDimension(width);
@@ -74,34 +116,11 @@ async function normalizeImageToPng({
 	let image = sharp(buffer).rotate().flatten({ background: "#ffffff" });
 
 	if (filter) {
-		if (filter.includes("grayscale")) {
-			image = image.grayscale();
-		}
-		const contrastMatch = filter.match(/contrast\(([\d.]+)\)/);
-		const brightnessMatch = filter.match(/brightness\(([\d.]+)\)/);
-		const gammaMatch = filter.match(/gamma\(([\d.]+)\)/);
-
-		if (contrastMatch || brightnessMatch) {
-			const contrast = contrastMatch ? Number.parseFloat(contrastMatch[1]) : 1;
-			const brightness = brightnessMatch
-				? Number.parseFloat(brightnessMatch[1])
-				: 1;
-			image = image.linear(contrast, 128 * (brightness - contrast));
-		}
-		if (gammaMatch) {
-			const gamma = Number.parseFloat(gammaMatch[1]);
-			if (gamma > 0) image = image.gamma(gamma);
-		}
-		const saturateMatch = filter.match(/saturate\(([\d.]+)\)/);
-		if (saturateMatch) {
-			const saturation = Number.parseFloat(saturateMatch[1]);
-			if (saturation >= 0) image = image.modulate({ saturation });
-		}
+		image = applyImageFilter(image, filter);
 	}
 
 	if (targetWidth || targetHeight) {
-		const resizeFit =
-			fit === "fill" ? "fill" : fit === "cover" ? "cover" : "inside";
+		const resizeFit = resolveResizeFit(fit);
 		image = image.resize(targetWidth, targetHeight, {
 			fit: resizeFit,
 			withoutEnlargement: false,

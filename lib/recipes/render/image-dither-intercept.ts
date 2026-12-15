@@ -1,6 +1,9 @@
 import type { Page } from "puppeteer-core";
 import React from "react";
-import { prepareImageForDevice } from "@/lib/render/device-image-prep";
+import {
+	type ImageFitMode,
+	prepareImageForDevice,
+} from "@/lib/render/device-image-prep";
 import { logger } from "../logger";
 import type { ImageDitherPolicy } from "./image-dither-policy";
 
@@ -31,48 +34,45 @@ function numericDimension(value: unknown): number | undefined {
 		return value;
 	}
 	if (typeof value !== "string") return undefined;
-	const match = value.trim().match(/^(\d+(?:\.\d+)?)(?:px)?$/);
+	const match = /^(\d+(?:\.\d+)?)(?:px)?$/.exec(value.trim());
 	return match ? Number.parseFloat(match[1]) : undefined;
+}
+
+function resolveFitFromClassName(className: unknown): ImageFitMode | undefined {
+	if (typeof className !== "string") return undefined;
+	if (className.includes("object-contain")) return "inside";
+	if (className.includes("object-cover")) return "cover";
+	if (className.includes("object-fill")) return "fill";
+	return undefined;
+}
+
+function normalizeFit(fit: unknown): ImageFitMode | undefined {
+	if (fit === "contain" || fit === "inside") return "inside";
+	if (fit === "cover") return "cover";
+	if (fit === "fill") return "fill";
+	return undefined;
+}
+
+function resolveImageFit(props: ImageProps): ImageFitMode | undefined {
+	const styleFit = normalizeFit(props.style?.objectFit);
+	if (styleFit) return styleFit;
+	return resolveFitFromClassName(props.className);
 }
 
 function getImageStyles(props: ImageProps): {
 	width?: number;
 	height?: number;
-	fit?: "fill" | "inside" | "cover" | "contain";
+	fit?: ImageFitMode;
 	filter?: string;
 } {
-	const objectFit =
-		(typeof props.style?.objectFit === "string"
-			? props.style.objectFit
-			: undefined) ??
-		(typeof props.className === "string" &&
-		props.className.includes("object-contain")
-			? "contain"
-			: typeof props.className === "string" &&
-					props.className.includes("object-cover")
-				? "cover"
-				: typeof props.className === "string" &&
-						props.className.includes("object-fill")
-					? "fill"
-					: undefined);
-
-	const filter =
-		typeof props.style?.filter === "string" ? props.style.filter : undefined;
-
 	return {
 		width:
 			numericDimension(props.width) ?? numericDimension(props.style?.width),
 		height:
 			numericDimension(props.height) ?? numericDimension(props.style?.height),
-		fit:
-			objectFit === "contain"
-				? "inside"
-				: objectFit === "cover"
-					? "cover"
-					: objectFit === "fill"
-						? "fill"
-						: undefined,
-		filter,
+		fit: resolveImageFit(props),
+		filter:
+			typeof props.style?.filter === "string" ? props.style.filter : undefined,
 	};
 }
 
@@ -89,7 +89,7 @@ async function prepareSrc({
 	policy: ImageDitherPolicy;
 	width?: number;
 	height?: number;
-	fit?: "fill" | "inside" | "cover" | "contain";
+	fit?: ImageFitMode;
 	filter?: string;
 	cache: Map<string, Promise<string>>;
 }): Promise<string> {
@@ -130,7 +130,7 @@ async function rewriteSrcSet({
 	policy: ImageDitherPolicy;
 	width?: number;
 	height?: number;
-	fit?: "fill" | "inside" | "cover" | "contain";
+	fit?: ImageFitMode;
 	filter?: string;
 	cache: Map<string, Promise<string>>;
 }): Promise<string> {
@@ -238,22 +238,24 @@ export async function rewritePageImagesForDevice(
 				const rect = image.getBoundingClientRect();
 				const computed = window.getComputedStyle(image);
 				const id = `byos-device-image-${index}`;
-				image.setAttribute("data-byos-device-image-id", id);
+				image.dataset.byosDeviceImageId = id;
 				const objectFit = computed.objectFit;
+				let fit: "inside" | "cover" | "fill" | undefined;
+				if (objectFit === "contain") {
+					fit = "inside";
+				} else if (objectFit === "cover") {
+					fit = "cover";
+				} else if (objectFit === "fill") {
+					fit = "fill";
+				}
+				const filter = computed.filter === "none" ? undefined : computed.filter;
 				return {
 					id,
 					src: image.currentSrc || image.src,
 					width: Math.round(rect.width),
 					height: Math.round(rect.height),
-					fit:
-						objectFit === "contain"
-							? ("inside" as const)
-							: objectFit === "cover"
-								? ("cover" as const)
-								: objectFit === "fill"
-									? ("fill" as const)
-									: undefined,
-					filter: computed.filter !== "none" ? computed.filter : undefined,
+					fit,
+					filter,
 				};
 			})
 			.filter((image) => image.src),

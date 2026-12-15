@@ -50,12 +50,13 @@ const outputPath = join(process.cwd(), "preview-softer-world.html");
 writeFileSync(outputPath, html, "utf-8");
 console.log(`[softer-world] HTML saved to ${outputPath}`);
 
+function getOpenCommand(): string {
+  if (process.platform === "darwin") return "open";
+  if (process.platform === "win32") return "start";
+  return "xdg-open";
+}
+
 if (!process.argv.includes("--no-open")) {
-  const openCmd =
-    process.platform === "darwin"
-      ? "open"
-      : process.platform === "win32"
-        ? "start"
-        : "xdg-open";
+  const openCmd = getOpenCommand();
   exec(`${openCmd} "${outputPath}"`);
 }
