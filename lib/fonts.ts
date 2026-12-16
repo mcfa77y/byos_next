@@ -66,6 +66,18 @@ export const getAllFontVariables = () =>
 export const loadFont = cache(() => {
 	if (typeof window !== "undefined") return null;
 	try {
+		const fs = require("node:fs");
+		const path = require("node:path");
+		const fontPaths = {
+			blockKie: path.join(process.cwd(), "public", "fonts", "BlockKie.ttf"),
+			geneva9: path.join(process.cwd(), "public", "fonts", "geneva-9.ttf"),
+			inter: path.join(
+				process.cwd(),
+				"public",
+				"fonts",
+				"Inter_18pt-Regular.ttf",
+			),
+		};
 		return Object.entries(fontPaths).reduce(
 			(acc, [fontName, fontPath]) => {
 				acc[fontName] = Buffer.from(fs.readFileSync(fontPath as string));
@@ -90,20 +102,22 @@ export const getTakumiFonts = () => {
 	const weight = 400 as const;
 	const style = "normal" as const;
 
-	const takumiFonts = Object.entries(fonts).map(([fontName, fontBuffer]) => {
-		let data: ArrayBuffer;
-		if (fontBuffer instanceof ArrayBuffer) {
-			data = fontBuffer;
-		}
-		data = Uint8Array.from(fontBuffer).buffer;
+	const takumiFonts = Object.entries(loadedFonts).map(
+		([fontName, fontBuffer]) => {
+			let data: ArrayBuffer;
+			if (fontBuffer instanceof ArrayBuffer) {
+				data = fontBuffer;
+			}
+			data = Uint8Array.from(fontBuffer).buffer;
 
-		return {
-			name: fontName,
-			data: data,
-			weight: weight,
-			style: style,
-		};
-	});
+			return {
+				name: fontName,
+				data: data,
+				weight: weight,
+				style: style,
+			};
+		},
+	);
 
 	return takumiFonts;
 };
