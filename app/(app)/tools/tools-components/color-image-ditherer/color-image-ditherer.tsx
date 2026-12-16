@@ -1,8 +1,12 @@
 "use client";
 
 import {
+	Check,
+	Columns2,
 	Copy,
 	Download,
+	LayoutGrid,
+	Loader2,
 	Palette,
 	RotateCcw,
 	Sliders,
@@ -31,17 +35,19 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import {
 	type AlgorithmScore,
-	calculateQualityScores,
 	type ColorDitheringMethod,
 	type ColorMetric,
+	calculateQualityScores,
+	type DitheredComparisonItem,
 	encode24BitBmp,
 	extractPaletteFromImage,
+	generateAllDitheredVariations,
 	hexToRgb,
 	PRESET_PALETTES,
 	processColorDithering,
 	type QualityScores,
-	rankDitheringAlgorithms,
 	type RGBColor,
+	rankDitheringAlgorithms,
 	rgbToHex,
 } from "@/utils/color-dither";
 
@@ -56,6 +62,413 @@ function formatRankPrefix(idx: number): string {
 	if (idx === 1) return "🥈 ";
 	if (idx === 2) return "🥉 ";
 	return `${idx + 1}. `;
+}
+
+function renderCardBadge(item: DitheredComparisonItem) {
+	if (item.isOriginal) {
+		return (
+			<span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+				Reference
+			</span>
+		);
+	}
+	if (!item.scores) return null;
+	return (
+		<div className="flex items-center gap-1">
+			<span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+				{(item.scores.ssim * 100).toFixed(1)}% SSIM
+			</span>
+			<span className="font-mono text-[10px] text-muted-foreground">
+				{item.scores.psnr} dB
+			</span>
+		</div>
+	);
+}
+
+function renderCardActiveStatus(
+	item: DitheredComparisonItem,
+	currentMethod: ColorDitheringMethod,
+	onSelect: (m: ColorDitheringMethod) => void,
+) {
+	if (item.isOriginal || !item.method) {
+		return (
+			<span className="text-[11px] text-muted-foreground">
+				Original Pre-filtered
+			</span>
+		);
+	}
+	if (item.method === currentMethod) {
+		return (
+			<span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary">
+				<Check className="h-3.5 w-3.5" />
+				Active
+			</span>
+		);
+	}
+	return (
+		<Button
+			type="button"
+			variant="outline"
+			size="sm"
+			onClick={() => onSelect(item.method as ColorDitheringMethod)}
+			className="h-6 px-2 text-[11px]"
+		>
+			Select as Active
+		</Button>
+	);
+}
+
+function applyColorAdjustments(
+	data: Uint8ClampedArray,
+	brightness: number,
+	contrast: number,
+	saturation: number,
+): void {
+	const s = saturation / 100;
+	const contrastFactor = (259 * (contrast + 255)) / (255 * (259 - contrast));
+
+	for (let i = 0; i < data.length; i += 4) {
+		let r = (data[i] ?? 0) + brightness;
+		let g = (data[i + 1] ?? 0) + brightness;
+		let bl = (data[i + 2] ?? 0) + brightness;
+
+		r = contrastFactor * (r - 128) + 128;
+		g = contrastFactor * (g - 128) + 128;
+		bl = contrastFactor * (bl - 128) + 128;
+
+		if (s !== 1) {
+			const gray = 0.299 * r + 0.587 * g + 0.114 * bl;
+			r = gray + (r - gray) * s;
+			g = gray + (g - gray) * s;
+			bl = gray + (bl - gray) * s;
+		}
+
+		data[i] = Math.max(0, Math.min(255, r));
+		data[i + 1] = Math.max(0, Math.min(255, g));
+		data[i + 2] = Math.max(0, Math.min(255, bl));
+	}
+}
+
+interface ComparisonCardProps {
+	readonly item: DitheredComparisonItem & { dataUrl: string };
+	readonly currentMethod: ColorDitheringMethod;
+	readonly onSelectMethod: (method: ColorDitheringMethod) => void;
+	readonly onDownloadPng: (
+		item: DitheredComparisonItem & { dataUrl: string },
+	) => void;
+	readonly onDownloadBmp: (item: DitheredComparisonItem) => void;
+}
+
+function parseCustomHexColors(input: string): RGBColor[] {
+	const tokens = input.split(/[\s,;]+/);
+	const colors: RGBColor[] = [];
+	for (const token of tokens) {
+		const rgb = hexToRgb(token);
+		if (rgb) colors.push(rgb);
+	}
+	if (colors.length > 0) return colors;
+	return [
+		[0, 0, 0],
+		[255, 255, 255],
+	];
+}
+
+function renderVariationsToDataUrls(
+	variations: DitheredComparisonItem[],
+	width: number,
+	height: number,
+): Array<DitheredComparisonItem & { dataUrl: string }> {
+	const renderCanvas = document.createElement("canvas");
+	renderCanvas.width = width;
+	renderCanvas.height = height;
+	const rCtx = renderCanvas.getContext("2d");
+	if (!rCtx) return [];
+
+	const cardsWithDataUrl: Array<DitheredComparisonItem & { dataUrl: string }> =
+		[];
+	for (const variation of variations) {
+		const imgData = rCtx.createImageData(width, height);
+		imgData.data.set(variation.data);
+		rCtx.putImageData(imgData, 0, 0);
+		cardsWithDataUrl.push({
+			...variation,
+			dataUrl: renderCanvas.toDataURL("image/png"),
+		});
+	}
+	return cardsWithDataUrl;
+}
+
+function triggerFileDownload(url: string, filename: string): void {
+	const link = document.createElement("a");
+	link.href = url;
+	link.download = filename;
+	link.click();
+}
+
+function triggerBmpDownload(
+	rgba: Uint8ClampedArray | Uint8Array,
+	width: number,
+	height: number,
+	filename: string,
+): void {
+	const bmp = encode24BitBmp(rgba, width, height);
+	const bmpBuffer = new ArrayBuffer(bmp.byteLength);
+	new Uint8Array(bmpBuffer).set(bmp);
+	const blob = new Blob([bmpBuffer], { type: "image/bmp" });
+	const url = URL.createObjectURL(blob);
+	triggerFileDownload(url, filename);
+	URL.revokeObjectURL(url);
+}
+
+function resolveActiveColors(
+	paletteId: string,
+	customColors: RGBColor[],
+): RGBColor[] {
+	if (paletteId === "custom") {
+		return customColors;
+	}
+	const preset = PRESET_PALETTES.find((p) => p.id === paletteId);
+	return (
+		preset?.colors ??
+		PRESET_PALETTES[0]?.colors ?? [
+			[0, 0, 0],
+			[255, 255, 255],
+		]
+	);
+}
+
+function extractPaletteFromImg(
+	img: HTMLImageElement,
+	count: number,
+	metric: ColorMetric,
+): RGBColor[] {
+	const tempCanvas = document.createElement("canvas");
+	tempCanvas.width = img.width;
+	tempCanvas.height = img.height;
+	const tempCtx = tempCanvas.getContext("2d");
+	if (!tempCtx) return [];
+	tempCtx.drawImage(img, 0, 0);
+	const imgData = tempCtx.getImageData(
+		0,
+		0,
+		tempCanvas.width,
+		tempCanvas.height,
+	);
+	return extractPaletteFromImage(
+		imgData.data,
+		tempCanvas.width,
+		tempCanvas.height,
+		count,
+		metric,
+	);
+}
+
+function getAdjustedImageData(
+	img: HTMLImageElement,
+	brightness: number,
+	contrast: number,
+	saturation: number,
+): ImageData | null {
+	const tempCanvas = document.createElement("canvas");
+	tempCanvas.width = img.width;
+	tempCanvas.height = img.height;
+	const tempCtx = tempCanvas.getContext("2d");
+	if (!tempCtx) return null;
+
+	tempCtx.clearRect(0, 0, img.width, img.height);
+	tempCtx.drawImage(img, 0, 0, img.width, img.height);
+
+	const imageData = tempCtx.getImageData(0, 0, img.width, img.height);
+	applyColorAdjustments(imageData.data, brightness, contrast, saturation);
+	return imageData;
+}
+
+function loadImageFromFile(
+	file: File,
+	onLoad: (img: HTMLImageElement) => void,
+): void {
+	const reader = new FileReader();
+	reader.onload = (event) => {
+		const img = new Image();
+		img.crossOrigin = "anonymous";
+		img.onload = () => onLoad(img);
+		img.onerror = (err) => console.error("Image loading error:", err);
+		img.src = event.target?.result as string;
+	};
+	reader.onerror = (err) => console.error("FileReader error:", err);
+	reader.readAsDataURL(file);
+}
+
+interface RankingOptions {
+	readonly brightness: number;
+	readonly contrast: number;
+	readonly saturation: number;
+	readonly patternSize: number;
+	readonly palette: RGBColor[];
+	readonly colorMetric: ColorMetric;
+	readonly diffusionStrength: number;
+	readonly serpentine: boolean;
+}
+
+function computeAlgorithmRankings(
+	img: HTMLImageElement,
+	options: RankingOptions,
+): AlgorithmScore[] | null {
+	const { width, height } = img;
+	const adjusted = getAdjustedImageData(
+		img,
+		options.brightness,
+		options.contrast,
+		options.saturation,
+	);
+	if (!adjusted) return null;
+
+	const bayerSize = resolveBayerSize(options.patternSize);
+	return rankDitheringAlgorithms(adjusted.data, {
+		width,
+		height,
+		palette: options.palette,
+		colorMetric: options.colorMetric,
+		diffusionStrength: options.diffusionStrength / 100,
+		bayerPatternSize: bayerSize,
+		serpentine: options.serpentine,
+	});
+}
+
+function ComparisonCard({
+	item,
+	currentMethod,
+	onSelectMethod,
+	onDownloadPng,
+	onDownloadBmp,
+}: ComparisonCardProps) {
+	const isActive = item.method === currentMethod;
+	return (
+		<div
+			className={cn(
+				"flex flex-col justify-between rounded-xl border bg-card p-3 shadow-xs transition-colors",
+				isActive &&
+					!item.isOriginal &&
+					"border-primary/60 ring-1 ring-primary/30",
+			)}
+		>
+			<div>
+				<div className="flex items-center justify-between gap-2 pb-2">
+					<div className="flex items-center gap-1.5 truncate">
+						<span className="text-xs font-semibold truncate">{item.name}</span>
+						{isActive && !item.isOriginal && (
+							<span className="rounded-full bg-primary/15 px-1.5 py-0.2 text-[9px] font-medium text-primary">
+								Active
+							</span>
+						)}
+					</div>
+					{renderCardBadge(item)}
+				</div>
+
+				<div className="flex min-h-[160px] max-h-[260px] items-center justify-center overflow-hidden rounded-lg border bg-muted/30 p-1">
+					{/* biome-ignore lint/performance/noImgElement: rendered in-memory canvas data URL */}
+					<img
+						src={item.dataUrl}
+						alt={item.name}
+						style={{ imageRendering: "pixelated" }}
+						className="max-h-[240px] w-auto max-w-full object-contain"
+					/>
+				</div>
+			</div>
+
+			<div className="mt-3 flex items-center justify-between gap-1 border-t pt-2">
+				{renderCardActiveStatus(item, currentMethod, onSelectMethod)}
+
+				<div className="flex items-center gap-1">
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						onClick={() => onDownloadPng(item)}
+						className="h-6 px-1.5 text-[10px]"
+						title="Download PNG"
+					>
+						<Download className="mr-1 h-3 w-3" />
+						PNG
+					</Button>
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						onClick={() => onDownloadBmp(item)}
+						className="h-6 px-1.5 text-[10px]"
+						title="Download 24-bit BMP"
+					>
+						BMP
+					</Button>
+				</div>
+			</div>
+		</div>
+	);
+}
+
+interface ComparisonGalleryProps {
+	readonly isGenerating: boolean;
+	readonly items: Array<DitheredComparisonItem & { dataUrl: string }>;
+	readonly currentMethod: ColorDitheringMethod;
+	readonly onSelectMethod: (method: ColorDitheringMethod) => void;
+	readonly onDownloadPng: (
+		item: DitheredComparisonItem & { dataUrl: string },
+	) => void;
+	readonly onDownloadBmp: (item: DitheredComparisonItem) => void;
+}
+
+function ComparisonGalleryView({
+	isGenerating,
+	items,
+	currentMethod,
+	onSelectMethod,
+	onDownloadPng,
+	onDownloadBmp,
+}: ComparisonGalleryProps) {
+	if (isGenerating) {
+		return (
+			<div className="relative w-full overflow-y-auto bg-muted/10 p-4 md:h-[650px] md:w-3/4">
+				<div className="flex min-h-[400px] flex-col items-center justify-center gap-2 text-muted-foreground">
+					<Loader2 className="h-6 w-6 animate-spin text-primary" />
+					<span className="text-xs">
+						Generating all 8 variations at full resolution...
+					</span>
+				</div>
+			</div>
+		);
+	}
+	return (
+		<div className="relative w-full overflow-y-auto bg-muted/10 p-4 md:h-[650px] md:w-3/4">
+			<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+				{items.map((item) => (
+					<ComparisonCard
+						key={item.id}
+						item={item}
+						currentMethod={currentMethod}
+						onSelectMethod={onSelectMethod}
+						onDownloadPng={onDownloadPng}
+						onDownloadBmp={onDownloadBmp}
+					/>
+				))}
+			</div>
+		</div>
+	);
+}
+
+async function copyCanvasAsBase64(
+	canvas: HTMLCanvasElement | null,
+	onSuccess: () => void,
+	onError: (err: unknown) => void,
+): Promise<void> {
+	if (!canvas) return;
+	try {
+		const base64Data = canvas.toDataURL("image/png");
+		await navigator.clipboard.writeText(base64Data);
+		onSuccess();
+	} catch (err) {
+		onError(err);
+	}
 }
 
 export default function ColorImageDitherer() {
@@ -83,64 +496,38 @@ export default function ColorImageDitherer() {
 		null,
 	);
 	const [isRanking, setIsRanking] = useState<boolean>(false);
+	const [viewMode, setViewMode] = useState<"single" | "compare">("single");
+	const [comparisonItems, setComparisonItems] = useState<
+		Array<DitheredComparisonItem & { dataUrl: string }>
+	>([]);
+	const [isGeneratingComparison, setIsGeneratingComparison] =
+		useState<boolean>(false);
 
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 	const fileInputRef = useRef<HTMLInputElement>(null);
 	const containerRef = useRef<HTMLDivElement>(null);
 
 	// Parse custom colors from text input
-	const customColors = useMemo<RGBColor[]>(() => {
-		const tokens = customHexInput.split(/[\s,;]+/);
-		const colors: RGBColor[] = [];
-		for (const token of tokens) {
-			const rgb = hexToRgb(token);
-			if (rgb) colors.push(rgb);
-		}
-		return colors.length > 0
-			? colors
-			: [
-					[0, 0, 0],
-					[255, 255, 255],
-				];
-	}, [customHexInput]);
+	const customColors = useMemo<RGBColor[]>(
+		() => parseCustomHexColors(customHexInput),
+		[customHexInput],
+	);
 
 	// Resolved current palette colors
-	const activeColors = useMemo<RGBColor[]>(() => {
-		if (selectedPaletteId === "custom") {
-			return customColors;
-		}
-		const preset = PRESET_PALETTES.find((p) => p.id === selectedPaletteId);
-		return (
-			preset?.colors ??
-			PRESET_PALETTES[0]?.colors ?? [
-				[0, 0, 0],
-				[255, 255, 255],
-			]
-		);
-	}, [selectedPaletteId, customColors]);
+	const activeColors = useMemo(
+		() => resolveActiveColors(selectedPaletteId, customColors),
+		[selectedPaletteId, customColors],
+	);
 
 	const handleExtractPalette = useCallback(
 		(count: number) => {
 			if (!originalImage) return;
-			const tempCanvas = document.createElement("canvas");
-			tempCanvas.width = originalImage.width;
-			tempCanvas.height = originalImage.height;
-			const tempCtx = tempCanvas.getContext("2d");
-			if (!tempCtx) return;
-			tempCtx.drawImage(originalImage, 0, 0);
-			const imgData = tempCtx.getImageData(
-				0,
-				0,
-				tempCanvas.width,
-				tempCanvas.height,
-			);
-			const extracted = extractPaletteFromImage(
-				imgData.data,
-				tempCanvas.width,
-				tempCanvas.height,
+			const extracted = extractPaletteFromImg(
+				originalImage,
 				count,
 				colorMetric,
 			);
+			if (extracted.length === 0) return;
 			const hexString = extracted.map(rgbToHex).join(", ");
 			setCustomHexInput(hexString);
 			setSelectedPaletteId("custom");
@@ -151,17 +538,10 @@ export default function ColorImageDitherer() {
 	const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
 		const file = e.target.files?.[0];
 		if (!file) return;
-
-		const reader = new FileReader();
-		reader.onload = (event) => {
-			const img = new Image();
-			img.crossOrigin = "anonymous";
-			img.onload = () => setOriginalImage(img);
-			img.onerror = (err) => console.error("Image loading error:", err);
-			img.src = event.target?.result as string;
-		};
-		reader.onerror = (err) => console.error("FileReader error:", err);
-		reader.readAsDataURL(file);
+		loadImageFromFile(file, (img) => {
+			setOriginalImage(img);
+			setAlgorithmRanks(null);
+		});
 		e.target.value = "";
 	};
 
@@ -172,59 +552,21 @@ export default function ColorImageDitherer() {
 		const ctx = canvas.getContext("2d");
 		if (!ctx) return;
 
-		const width = originalImage.width;
-		const height = originalImage.height;
-
+		const { width, height } = originalImage;
 		canvas.width = width;
 		canvas.height = height;
 
-		// Temporary canvas for pre-processing adjustments
-		const tempCanvas = document.createElement("canvas");
-		tempCanvas.width = width;
-		tempCanvas.height = height;
-		const tempCtx = tempCanvas.getContext("2d");
-		if (!tempCtx) return;
+		const adjusted = getAdjustedImageData(
+			originalImage,
+			brightness[0] ?? 0,
+			contrast[0] ?? 0,
+			saturation[0] ?? 100,
+		);
+		if (!adjusted) return;
 
-		tempCtx.clearRect(0, 0, width, height);
-		tempCtx.drawImage(originalImage, 0, 0, width, height);
-
-		const imageData = tempCtx.getImageData(0, 0, width, height);
-		const data = imageData.data;
-
-		// Precompute brightness, contrast, and saturation factors
-		const b = brightness[0] ?? 0;
-		const c = contrast[0] ?? 0;
-		const s = (saturation[0] ?? 100) / 100;
-		const contrastFactor = (259 * (c + 255)) / (255 * (259 - c));
-
-		for (let i = 0; i < data.length; i += 4) {
-			let r = (data[i] ?? 0) + b;
-			let g = (data[i + 1] ?? 0) + b;
-			let bl = (data[i + 2] ?? 0) + b;
-
-			r = contrastFactor * (r - 128) + 128;
-			g = contrastFactor * (g - 128) + 128;
-			bl = contrastFactor * (bl - 128) + 128;
-
-			// Saturation adjustment
-			if (s !== 1) {
-				const gray = 0.299 * r + 0.587 * g + 0.114 * bl;
-				r = gray + (r - gray) * s;
-				g = gray + (g - gray) * s;
-				bl = gray + (bl - gray) * s;
-			}
-
-			data[i] = Math.max(0, Math.min(255, r));
-			data[i + 1] = Math.max(0, Math.min(255, g));
-			data[i + 2] = Math.max(0, Math.min(255, bl));
-		}
-
-		tempCtx.putImageData(imageData, 0, 0);
-
-		const preprocessedData = tempCtx.getImageData(0, 0, width, height);
 		const bayerSize = resolveBayerSize(patternSize[0] ?? 4);
 
-		const ditheredData = processColorDithering(preprocessedData.data, {
+		const ditheredData = processColorDithering(adjusted.data, {
 			width,
 			height,
 			palette: activeColors,
@@ -240,7 +582,7 @@ export default function ColorImageDitherer() {
 		ctx.putImageData(finalImageData, 0, 0);
 
 		const scores = calculateQualityScores(
-			preprocessedData.data,
+			adjusted.data,
 			ditheredData,
 			width,
 			height,
@@ -259,61 +601,27 @@ export default function ColorImageDitherer() {
 		saturation,
 	]);
 
-	const handleRankAlgorithms = useCallback(() => {
+	const generateComparisonCards = useCallback(() => {
 		if (!originalImage) return;
-		setIsRanking(true);
+		setIsGeneratingComparison(true);
 
 		setTimeout(() => {
-			const maxDim = 240;
-			const scale = Math.min(
-				1,
-				maxDim / Math.max(originalImage.width, originalImage.height),
+			const { width, height } = originalImage;
+			const adjusted = getAdjustedImageData(
+				originalImage,
+				brightness[0] ?? 0,
+				contrast[0] ?? 0,
+				saturation[0] ?? 100,
 			);
-			const benchWidth = Math.max(1, Math.round(originalImage.width * scale));
-			const benchHeight = Math.max(1, Math.round(originalImage.height * scale));
-
-			const benchCanvas = document.createElement("canvas");
-			benchCanvas.width = benchWidth;
-			benchCanvas.height = benchHeight;
-			const bCtx = benchCanvas.getContext("2d");
-			if (!bCtx) {
-				setIsRanking(false);
+			if (!adjusted) {
+				setIsGeneratingComparison(false);
 				return;
 			}
 
-			bCtx.drawImage(originalImage, 0, 0, benchWidth, benchHeight);
-			const imgData = bCtx.getImageData(0, 0, benchWidth, benchHeight);
-
-			const b = brightness[0] ?? 0;
-			const c = contrast[0] ?? 0;
-			const s = (saturation[0] ?? 100) / 100;
-			const contrastFactor = (259 * (c + 255)) / (255 * (259 - c));
-
-			for (let i = 0; i < imgData.data.length; i += 4) {
-				let r = (imgData.data[i] ?? 0) + b;
-				let g = (imgData.data[i + 1] ?? 0) + b;
-				let bl = (imgData.data[i + 2] ?? 0) + b;
-
-				r = contrastFactor * (r - 128) + 128;
-				g = contrastFactor * (g - 128) + 128;
-				bl = contrastFactor * (bl - 128) + 128;
-
-				if (s !== 1) {
-					const gray = 0.299 * r + 0.587 * g + 0.114 * bl;
-					r = gray + (r - gray) * s;
-					g = gray + (g - gray) * s;
-					bl = gray + (bl - gray) * s;
-				}
-
-				imgData.data[i] = Math.max(0, Math.min(255, r));
-				imgData.data[i + 1] = Math.max(0, Math.min(255, g));
-				imgData.data[i + 2] = Math.max(0, Math.min(255, bl));
-			}
-
 			const bayerSize = resolveBayerSize(patternSize[0] ?? 4);
-			const ranked = rankDitheringAlgorithms(imgData.data, {
-				width: benchWidth,
-				height: benchHeight,
+			const variations = generateAllDitheredVariations(adjusted.data, {
+				width,
+				height,
 				palette: activeColors,
 				colorMetric,
 				diffusionStrength: (diffusionStrength[0] ?? 100) / 100,
@@ -321,8 +629,13 @@ export default function ColorImageDitherer() {
 				serpentine,
 			});
 
-			setAlgorithmRanks(ranked);
-			setIsRanking(false);
+			const cardsWithDataUrl = renderVariationsToDataUrls(
+				variations,
+				width,
+				height,
+			);
+			setComparisonItems(cardsWithDataUrl);
+			setIsGeneratingComparison(false);
 		}, 10);
 	}, [
 		originalImage,
@@ -336,47 +649,113 @@ export default function ColorImageDitherer() {
 		serpentine,
 	]);
 
+	const handleRankAlgorithms = useCallback(() => {
+		if (!originalImage) return;
+
+		if (comparisonItems.length > 0) {
+			const ranked: AlgorithmScore[] = [];
+			for (const item of comparisonItems) {
+				if (!item.isOriginal && item.method && item.scores) {
+					ranked.push({
+						method: item.method,
+						name: item.name,
+						ssim: item.scores.ssim,
+						psnr: item.scores.psnr,
+					});
+				}
+			}
+			ranked.sort((a, b) => b.ssim - a.ssim);
+			setAlgorithmRanks(ranked);
+			return;
+		}
+
+		setIsRanking(true);
+
+		setTimeout(() => {
+			const ranked = computeAlgorithmRankings(originalImage, {
+				brightness: brightness[0] ?? 0,
+				contrast: contrast[0] ?? 0,
+				saturation: saturation[0] ?? 100,
+				patternSize: patternSize[0] ?? 4,
+				palette: activeColors,
+				colorMetric,
+				diffusionStrength: diffusionStrength[0] ?? 100,
+				serpentine,
+			});
+			if (ranked) setAlgorithmRanks(ranked);
+			setIsRanking(false);
+		}, 10);
+	}, [
+		originalImage,
+		comparisonItems,
+		brightness,
+		contrast,
+		saturation,
+		patternSize,
+		activeColors,
+		colorMetric,
+		diffusionStrength,
+		serpentine,
+	]);
+
+	const downloadCardPng = useCallback(
+		(item: DitheredComparisonItem & { dataUrl: string }) => {
+			triggerFileDownload(
+				item.dataUrl,
+				`color-dithered-${item.id}-${selectedPaletteId}.png`,
+			);
+		},
+		[selectedPaletteId],
+	);
+
+	const downloadCardBmp = useCallback(
+		(item: DitheredComparisonItem) => {
+			if (!originalImage) return;
+			triggerBmpDownload(
+				item.data,
+				originalImage.width,
+				originalImage.height,
+				`color-dithered-${item.id}-${selectedPaletteId}.bmp`,
+			);
+		},
+		[originalImage, selectedPaletteId],
+	);
+
 	const downloadAsPNG = () => {
 		if (!canvasRef.current) return;
-		const link = document.createElement("a");
-		link.href = canvasRef.current.toDataURL("image/png");
-		link.download = `color-dithered-${selectedPaletteId}.png`;
-		link.click();
+		triggerFileDownload(
+			canvasRef.current.toDataURL("image/png"),
+			`color-dithered-${selectedPaletteId}.png`,
+		);
 	};
 
 	const downloadAsBMP = () => {
 		if (!canvasRef.current) return;
 		const canvas = canvasRef.current;
-		const width = canvas.width;
-		const height = canvas.height;
 		const ctx = canvas.getContext("2d");
 		if (!ctx) return;
-
-		const imageData = ctx.getImageData(0, 0, width, height);
-		const bmp = encode24BitBmp(imageData.data, width, height);
-
-		const bmpBuffer = new ArrayBuffer(bmp.byteLength);
-		new Uint8Array(bmpBuffer).set(bmp);
-		const blob = new Blob([bmpBuffer], { type: "image/bmp" });
-		const link = document.createElement("a");
-		link.href = URL.createObjectURL(blob);
-		link.download = `color-dithered-${selectedPaletteId}.bmp`;
-		link.click();
-		URL.revokeObjectURL(link.href);
+		const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+		triggerBmpDownload(
+			imageData.data,
+			canvas.width,
+			canvas.height,
+			`color-dithered-${selectedPaletteId}.bmp`,
+		);
 	};
 
-	const copyAsBase64 = async () => {
-		if (!canvasRef.current) return;
-		try {
-			const base64Data = canvasRef.current.toDataURL("image/png");
-			await navigator.clipboard.writeText(base64Data);
-			setCopyStatus("Copied!");
-			setTimeout(() => setCopyStatus(""), 2000);
-		} catch (err) {
-			console.error("Error copying base64:", err);
-			setCopyStatus("Failed to copy");
-			setTimeout(() => setCopyStatus(""), 2000);
-		}
+	const copyAsBase64 = () => {
+		copyCanvasAsBase64(
+			canvasRef.current,
+			() => {
+				setCopyStatus("Copied!");
+				setTimeout(() => setCopyStatus(""), 2000);
+			},
+			(err) => {
+				console.error("Error copying base64:", err);
+				setCopyStatus("Failed to copy");
+				setTimeout(() => setCopyStatus(""), 2000);
+			},
+		);
 	};
 
 	const resetAdjustments = () => {
@@ -400,6 +779,12 @@ export default function ColorImageDitherer() {
 		if (originalImage) applyDithering();
 	}, [originalImage, applyDithering]);
 
+	useEffect(() => {
+		if (originalImage && viewMode === "compare") {
+			generateComparisonCards();
+		}
+	}, [originalImage, viewMode, generateComparisonCards]);
+
 	return (
 		<div ref={containerRef} className="w-full">
 			<input
@@ -412,25 +797,100 @@ export default function ColorImageDitherer() {
 
 			{originalImage ? (
 				<div className="overflow-hidden rounded-2xl border bg-card">
-					<div className="flex flex-col md:flex-row">
-						{/* Canvas Viewport */}
-						<button
-							type="button"
-							className="relative w-full cursor-pointer overflow-auto border-0 bg-muted/20 p-0 md:h-[650px] md:w-3/4"
-							onClick={() => setShowControls(!showControls)}
-						>
-							<div className="flex min-h-[400px] items-center justify-center p-4 md:h-full">
-								<canvas
-									ref={canvasRef}
-									style={{
-										transform: `scale(${zoom})`,
-										transition: "transform 0.15s ease-out",
-										imageRendering: "pixelated",
-									}}
-									className="max-w-none shadow-md"
-								/>
+					{/* Top View Mode & Fidelity Header Bar */}
+					<div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/20 px-4 py-2">
+						<div className="flex items-center gap-1.5 rounded-lg border bg-muted/50 p-1">
+							<Button
+								type="button"
+								variant={viewMode === "single" ? "secondary" : "ghost"}
+								size="sm"
+								onClick={() => setViewMode("single")}
+								className="h-7 gap-1.5 px-2.5 text-xs font-medium"
+							>
+								<Columns2 className="h-3.5 w-3.5" />
+								Single Canvas
+							</Button>
+							<Button
+								type="button"
+								variant={viewMode === "compare" ? "secondary" : "ghost"}
+								size="sm"
+								onClick={() => setViewMode("compare")}
+								className="h-7 gap-1.5 px-2.5 text-xs font-medium"
+							>
+								<LayoutGrid className="h-3.5 w-3.5" />
+								Compare All (8)
+							</Button>
+						</div>
+
+						{viewMode === "single" ? (
+							<div className="flex items-center gap-3 text-xs">
+								{currentScore && (
+									<span className="text-[11px] text-muted-foreground">
+										Fidelity:{" "}
+										<span className="font-semibold text-foreground">
+											{(currentScore.ssim * 100).toFixed(1)}% SSIM
+										</span>{" "}
+										({currentScore.psnr} dB)
+									</span>
+								)}
+								<div className="flex items-center gap-1">
+									<Button
+										variant="ghost"
+										size="icon"
+										onClick={zoomOut}
+										className="h-7 w-7"
+										title="Zoom out"
+									>
+										<ZoomOut className="h-3.5 w-3.5" />
+									</Button>
+									<Button
+										variant="ghost"
+										size="icon"
+										onClick={zoomIn}
+										className="h-7 w-7"
+										title="Zoom in"
+									>
+										<ZoomIn className="h-3.5 w-3.5" />
+									</Button>
+								</div>
 							</div>
-						</button>
+						) : (
+							<div className="flex items-center gap-2 text-xs text-muted-foreground">
+								<span>Original Reference + 7 Dithered Algorithms</span>
+							</div>
+						)}
+					</div>
+
+					<div className="flex flex-col md:flex-row">
+						{/* Main Viewport: Single Canvas OR All Algorithms Gallery */}
+						{viewMode === "single" ? (
+							<button
+								type="button"
+								className="relative w-full cursor-pointer overflow-auto border-0 bg-muted/20 p-0 md:h-[650px] md:w-3/4"
+								onClick={() => setShowControls(!showControls)}
+							>
+								<div className="flex min-h-[400px] items-center justify-center p-4 md:h-full">
+									<canvas
+										ref={canvasRef}
+										style={{
+											transform: `scale(${zoom})`,
+											transition: "transform 0.15s ease-out",
+											imageRendering: "pixelated",
+										}}
+										className="max-w-none shadow-md"
+									/>
+								</div>
+							</button>
+						) : (
+							<ComparisonGalleryView
+								isGenerating={isGeneratingComparison}
+								items={comparisonItems}
+								currentMethod={ditheringMethod}
+								onSelectMethod={setDitheringMethod}
+								onDownloadPng={downloadCardPng}
+								onDownloadBmp={downloadCardBmp}
+							/>
+						)}
 
 						{/* Controls Panel */}
 						<div className="w-full border-t md:w-1/4 md:border-l md:border-t-0">

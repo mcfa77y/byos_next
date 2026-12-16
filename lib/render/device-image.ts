@@ -1,5 +1,6 @@
 import sharp from "sharp";
 import { type BmpGrayLevel, encodeGrayBmp } from "@/lib/render/bmp-encoder";
+import type { DitherExperimentMode } from "@/lib/render/image-request";
 import {
 	quantizePngChannels,
 	reducePngToPalette,
@@ -13,6 +14,7 @@ import {
 export type RenderDeviceImageInput = {
 	png: Buffer;
 	profile: DeviceProfile;
+	ditherMode?: DitherExperimentMode;
 };
 
 export type RenderDeviceImageResult = {
@@ -24,6 +26,7 @@ export type RenderDeviceImageResult = {
 
 const MIME_EXTENSION: Record<string, string> = {
 	"image/bmp": "bmp",
+	"image/jpeg": "jpg",
 	"image/png": "png",
 	"image/webp": "webp",
 };
@@ -156,9 +159,43 @@ async function encode(
 export async function renderDeviceImage({
 	png,
 	profile,
+	ditherMode,
 }: RenderDeviceImageInput): Promise<RenderDeviceImageResult> {
 	const transformed = await transformToDeviceCanvas(png, profile);
+
+	if (ditherMode === "device_jpeg") {
+		const buffer = await sharp(transformed)
+			.jpeg({ quality: 85, progressive: false })
+			.toBuffer();
+		return {
+			buffer,
+			mime_type: "image/jpeg",
+			filename_ext: "jpg",
+			size_limit_exceeded: Boolean(
+				profile.model.image_size_limit &&
+					buffer.length > profile.model.image_size_limit,
+			),
+		};
+	}
+
+	if (ditherMode === "device_png") {
+		const buffer = await sharp(transformed)
+			.png({ palette: false, compressionLevel: 9 })
+			.toBuffer();
+		return {
+			buffer,
+			mime_type: "image/png",
+			filename_ext: "png",
+			size_limit_exceeded: Boolean(
+				profile.model.image_size_limit &&
+					buffer.length > profile.model.image_size_limit,
+			),
+		};
+	}
+
 	const target = resolveDeviceRenderTarget(profile.palette);
+	const reductionMode =
+		ditherMode === "server_full" ? "floyd-steinberg" : "snap";
 
 	let quantized: Buffer;
 	let paletteColorCount: number | undefined;
@@ -167,7 +204,7 @@ export async function renderDeviceImage({
 		quantized = await reducePngToPalette(
 			transformed,
 			target.targetPalette,
-			"snap",
+			reductionMode,
 		);
 	} else if (
 		typeof target.channelBitDepth === "number" &&

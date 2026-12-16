@@ -330,18 +330,20 @@ function ditherBayer(
 		palette,
 		bayerPatternSize = 4,
 		colorMetric = "ciede2000",
+		diffusionStrength = 1,
 	} = options;
 	const output = new Uint8ClampedArray(rgbaData.length);
 	const size = bayerPatternSize;
 	const matrix = BAYER_MATRICES[size] ?? BAYER_MATRICES[4];
 	const maxVal = size * size;
+	const strengthFactor = Math.max(0, Math.min(1, diffusionStrength));
 
 	for (let y = 0; y < height; y++) {
 		const row = matrix[y % size];
 		for (let x = 0; x < width; x++) {
 			const offset = (y * width + x) * 4;
 			const cell = row ? (row[x % size] ?? 0) : 0;
-			const threshold = (cell / maxVal - 0.5) * 64;
+			const threshold = (cell / maxVal - 0.5) * 64 * strengthFactor;
 
 			const r = Math.max(0, Math.min(255, (rgbaData[offset] ?? 0) + threshold));
 			const g = Math.max(
@@ -431,6 +433,7 @@ export function processColorDithering(
 		palette,
 		method,
 		colorMetric = "ciede2000",
+		diffusionStrength = 1,
 		serpentine = true,
 	} = options;
 
@@ -469,6 +472,21 @@ export function processColorDithering(
 		kernel,
 		serpentine,
 	);
+	if (diffusionStrength !== 1) {
+		const clampedStrength = Math.max(0, Math.min(1, diffusionStrength));
+		// image-q stores error diffusion coefficients in private _kernel tuple array [weight, dx, dy]
+		const kernelHolder: { _kernel?: number[][] } = ditherer as unknown as {
+			_kernel?: number[][];
+		};
+		const kernelArr = kernelHolder._kernel;
+		if (Array.isArray(kernelArr)) {
+			for (const entry of kernelArr) {
+				if (Array.isArray(entry) && typeof entry[0] === "number") {
+					entry[0] *= clampedStrength;
+				}
+			}
+		}
+	}
 	const outPoint = ditherer.quantizeSync(inPoint, iqPalette);
 	const outBytes = outPoint.toUint8Array();
 	return new Uint8ClampedArray(
@@ -612,38 +630,92 @@ export function calculateQualityScores(
 	};
 }
 
+export const ALL_DITHERING_METHODS: ColorDitheringMethod[] = [
+	"floydSteinberg",
+	"atkinson",
+	"stucki",
+	"sierra",
+	"burkes",
+	"bayer",
+	"threshold",
+];
+
+export interface DitheredComparisonItem {
+	id: string;
+	method?: ColorDitheringMethod;
+	name: string;
+	isOriginal: boolean;
+	data: Uint8ClampedArray;
+	scores?: QualityScores;
+}
+
+export function generateAllDitheredVariations(
+	originalData: Uint8ClampedArray | Uint8Array,
+	options: Omit<ColorDitherOptions, "method">,
+): DitheredComparisonItem[] {
+	const originalClamped =
+		originalData instanceof Uint8ClampedArray
+			? originalData
+			: new Uint8ClampedArray(
+					originalData.buffer,
+					originalData.byteOffset,
+					originalData.byteLength,
+				);
+
+	const items: DitheredComparisonItem[] = [
+		{
+			id: "original",
+			name: "Original Reference",
+			isOriginal: true,
+			data: originalClamped,
+			scores: { ssim: 1, psnr: 100 },
+		},
+	];
+
+	for (const method of ALL_DITHERING_METHODS) {
+		const dithered = processColorDithering(originalData, {
+			...options,
+			method,
+		});
+		const scores = calculateQualityScores(
+			originalData,
+			dithered,
+			options.width,
+			options.height,
+		);
+		items.push({
+			id: method,
+			method,
+			name: DITHERING_METHOD_LABELS[method],
+			isOriginal: false,
+			data: dithered,
+			scores,
+		});
+	}
+
+	return items;
+}
+
 export function rankDitheringAlgorithms(
 	originalData: Uint8ClampedArray | Uint8Array,
 	options: Omit<ColorDitherOptions, "method">,
 ): AlgorithmScore[] {
-	const methods: ColorDitheringMethod[] = [
-		"atkinson",
-		"stucki",
-		"burkes",
-		"floydSteinberg",
-		"sierra",
-		"bayer",
-		"threshold",
-	];
-
-	return methods
-		.map((method) => {
-			const dithered = processColorDithering(originalData, {
-				...options,
-				method,
-			});
-			const scores = calculateQualityScores(
-				originalData,
-				dithered,
-				options.width,
-				options.height,
-			);
-			return {
-				method,
-				name: DITHERING_METHOD_LABELS[method],
-				ssim: scores.ssim,
-				psnr: scores.psnr,
-			};
-		})
-		.sort((a, b) => b.ssim - a.ssim);
+	return ALL_DITHERING_METHODS.map((method) => {
+		const dithered = processColorDithering(originalData, {
+			...options,
+			method,
+		});
+		const scores = calculateQualityScores(
+			originalData,
+			dithered,
+			options.width,
+			options.height,
+		);
+		return {
+			method,
+			name: DITHERING_METHOD_LABELS[method],
+			ssim: scores.ssim,
+			psnr: scores.psnr,
+		};
+	}).sort((a, b) => b.ssim - a.ssim);
 }

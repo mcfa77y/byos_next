@@ -1,11 +1,20 @@
 export const MAX_IMAGE_DIMENSION = 4096;
 export const MAX_IMAGE_PIXELS = 6_000_000;
 
+export const DITHER_MODES = [
+	"server_img",
+	"server_full",
+	"device_png",
+	"device_jpeg",
+] as const;
+export type DitherExperimentMode = (typeof DITHER_MODES)[number];
+
 export type ParsedImageRequest = {
 	width?: number;
 	height?: number;
 	modelName: string | null;
 	paletteId: string | null;
+	ditherMode?: DitherExperimentMode;
 };
 
 type ParseResult<T> =
@@ -72,10 +81,16 @@ export function parseImageRequest(
 		const oversized = rejectOversizedImageArea(width.value, height.value);
 		if (oversized) return oversized;
 	}
+	const rawDither = searchParams.get("dither");
+	const ditherMode =
+		rawDither && (DITHER_MODES as readonly string[]).includes(rawDither)
+			? (rawDither as DitherExperimentMode)
+			: undefined;
 	return {
 		width: width.value,
 		height: height.value,
 		modelName: searchParams.get("model"),
 		paletteId: searchParams.get("palette_id"),
+		ditherMode,
 	};
 }

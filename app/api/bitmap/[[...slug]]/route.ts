@@ -73,6 +73,7 @@ export async function GET(
 		const oversized = rejectOversizedImageArea(imageWidth, imageHeight);
 		if (oversized) return oversized;
 
+		const t0 = performance.now();
 		const image = await renderRecipeForDevice({
 			slug: recipeSlug,
 			profile,
@@ -80,7 +81,14 @@ export async function GET(
 			height: imageHeight,
 			userId,
 			cookies: cookieHeader || undefined,
+			ditherMode: imageRequest.ditherMode,
 		});
+		const renderMs = Math.round(performance.now() - t0);
+		if (imageRequest.ditherMode) {
+			logger.info(
+				`[dither-experiment] slug=${recipeSlug} mode=${imageRequest.ditherMode} render_ms=${renderMs} bytes=${image?.buffer.length ?? 0} mime=${image?.mime_type ?? "none"}`,
+			);
+		}
 
 		if (!image?.buffer.length) {
 			logger.warn(`Failed to generate device image for ${recipeSlug}`);

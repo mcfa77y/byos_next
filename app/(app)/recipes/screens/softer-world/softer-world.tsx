@@ -12,13 +12,8 @@ import { PreSatori } from "@/utils/pre-satori";
 import { getSofterWorldData } from "./getData";
 import { dataSchema, paramsSchema } from "./schema";
 
-export const paramsSchema = z.object({
-	comicId: z
-		.number()
-		.default(0)
-		.describe(`Comic number (1-${LATEST_COMIC_ID}, or 0 for random)`)
-		.meta({ title: "Comic ID", placeholder: "0 for random" }),
-});
+export { LATEST_COMIC_ID } from "./constants";
+export { dataSchema, paramsSchema } from "./schema";
 
 export default function SofterWorld({
 	width = DEFAULT_IMAGE_WIDTH,

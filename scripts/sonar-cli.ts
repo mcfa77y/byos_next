@@ -116,6 +116,10 @@ export async function resolveAuthToken(options: {
 	if (options.token) {
 		return options.token;
 	}
+	const propToken = await readTokenFromProperties();
+	if (propToken) {
+		return propToken;
+	}
 	const token = await generateNewToken(options.host);
 	await syncTokenToProperties(token);
 	return token;

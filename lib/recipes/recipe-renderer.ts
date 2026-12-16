@@ -3,6 +3,7 @@ import {
 	type RenderDeviceImageResult,
 	renderDeviceImage,
 } from "@/lib/render/device-image";
+import type { DitherExperimentMode } from "@/lib/render/image-request";
 import type { DeviceProfile } from "@/lib/trmnl/device-profile";
 import { createScreenProfile } from "@/lib/trmnl/screen-profile";
 import type { TrmnlModel, TrmnlPalette } from "@/lib/trmnl/types";
@@ -40,6 +41,7 @@ type RenderRecipeArgs = {
 	palette?: TrmnlPalette | null;
 	paletteId?: string | null;
 	deviceProfile?: DeviceProfile | null;
+	ditherMode?: DitherExperimentMode;
 };
 
 /**
@@ -55,6 +57,7 @@ export async function renderRecipeToImage({
 	palette,
 	paletteId,
 	deviceProfile,
+	ditherMode,
 }: RenderRecipeArgs): Promise<RasterizeResults> {
 	const profile =
 		deviceProfile ?? (model ? { model, palette: palette ?? null } : null);
@@ -63,6 +66,13 @@ export async function renderRecipeToImage({
 	const resolved = await resolveReactRecipe(slug, userId ?? undefined);
 	if (resolved) {
 		const { definition, params, data } = resolved;
+		const baseSettings = definition.meta.renderSettings ?? null;
+		const renderSettings =
+			ditherMode === "server_img"
+				? { ...baseSettings, imageDither: "floyd-steinberg" as const }
+				: ditherMode
+					? { ...baseSettings, imageDither: false as const }
+					: baseSettings;
 		const screen = createScreenProfile({
 			width: imageWidth,
 			height: imageHeight,
@@ -88,7 +98,7 @@ export async function renderRecipeToImage({
 			profile,
 			paletteId,
 			userId,
-			renderSettings: definition.meta.renderSettings ?? null,
+			renderSettings,
 		});
 	}
 
@@ -122,6 +132,7 @@ export async function renderRecipeForDevice({
 	height,
 	userId,
 	cookies,
+	ditherMode,
 }: {
 	slug: string;
 	profile: DeviceProfile;
@@ -129,6 +140,7 @@ export async function renderRecipeForDevice({
 	height?: number;
 	userId?: string | null;
 	cookies?: string;
+	ditherMode?: DitherExperimentMode;
 }): Promise<RenderDeviceImageResult | null> {
 	const renderProfile =
 		width !== undefined || height !== undefined
@@ -150,10 +162,15 @@ export async function renderRecipeForDevice({
 		model: profile.model,
 		palette: profile.palette,
 		paletteId: renderProfile.palette?.id ?? null,
+		ditherMode,
 	});
 
 	if (!renders.png) return null;
-	return renderDeviceImage({ png: renders.png, profile: renderProfile });
+	return renderDeviceImage({
+		png: renders.png,
+		profile: renderProfile,
+		ditherMode,
+	});
 }
 
 async function buildLiquidHtml(
