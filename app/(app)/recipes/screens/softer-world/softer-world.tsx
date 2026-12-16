@@ -1,4 +1,4 @@
-import { z } from "zod";
+import type { z } from "zod";
 import {
 	DEFAULT_IMAGE_HEIGHT,
 	DEFAULT_IMAGE_WIDTH,
@@ -9,7 +9,8 @@ import {
 	type ScreenProfile,
 } from "@/lib/trmnl/screen-profile";
 import { PreSatori } from "@/utils/pre-satori";
-import { getSofterWorldData, LATEST_COMIC_ID } from "./getData";
+import { getSofterWorldData } from "./getData";
+import { dataSchema, paramsSchema } from "./schema";
 
 export const paramsSchema = z.object({
 	comicId: z
@@ -17,14 +18,6 @@ export const paramsSchema = z.object({
 		.default(0)
 		.describe(`Comic number (1-${LATEST_COMIC_ID}, or 0 for random)`)
 		.meta({ title: "Comic ID", placeholder: "0 for random" }),
-});
-
-export const dataSchema = z.object({
-	comicId: z.number().default(1248),
-	imageUrl: z.string().default("https://www.asofterworld.com/clean/ruby.jpg"),
-	hoverText: z
-		.string()
-		.default("How do you say goodbye to someone who was never there?"),
 });
 
 export default function SofterWorld({

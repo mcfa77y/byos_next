@@ -1,8 +1,77 @@
 import { randomInt } from "node:crypto";
+import sharp from "sharp";
 import type { z } from "zod";
-import type { dataSchema, paramsSchema } from "./softer-world";
+import {
+	type ColorDitheringMethod,
+	type ColorMetric,
+	PRESET_PALETTES,
+	processColorDithering,
+	type RGBColor,
+} from "@/utils/color-dither";
+import { LATEST_COMIC_ID } from "./constants";
+import { type dataSchema, paramsSchema } from "./schema";
 
-export const LATEST_COMIC_ID = 1248;
+export { LATEST_COMIC_ID } from "./constants";
+
+async function applyComicDithering(
+	imageUrl: string,
+	method: ColorDitheringMethod,
+	paletteId: string,
+	colorMetric: ColorMetric,
+): Promise<string> {
+	try {
+		const imgRes = await fetch(imageUrl);
+		if (!imgRes.ok) return imageUrl;
+
+		const arrayBuffer = await imgRes.arrayBuffer();
+		const buffer = Buffer.from(arrayBuffer);
+		const { data: rawData, info } = await sharp(buffer)
+			.ensureAlpha()
+			.raw()
+			.toBuffer({ resolveWithObject: true });
+
+		let paletteColors: RGBColor[];
+		if (paletteId === "monochrome") {
+			paletteColors = [
+				[0, 0, 0],
+				[255, 255, 255],
+			];
+		} else if (paletteId === "grayscale-4") {
+			paletteColors = [
+				[0, 0, 0],
+				[85, 85, 85],
+				[170, 170, 170],
+				[255, 255, 255],
+			];
+		} else {
+			paletteColors =
+				PRESET_PALETTES.find((p) => p.id === paletteId)?.colors ??
+				PRESET_PALETTES[0].colors;
+		}
+
+		const dithered = processColorDithering(rawData, {
+			width: info.width,
+			height: info.height,
+			palette: paletteColors,
+			method,
+			colorMetric,
+		});
+
+		const pngBuffer = await sharp(dithered, {
+			raw: { width: info.width, height: info.height, channels: 4 },
+		})
+			.png()
+			.toBuffer();
+
+		return `data:image/png;base64,${pngBuffer.toString("base64")}`;
+	} catch (error) {
+		console.warn(
+			"[softer-world] Failed to dither comic image, falling back to original:",
+			error,
+		);
+		return imageUrl;
+	}
+}
 
 export const DEFAULT_SOFTER_WORLD_DATA = {
 	comicId: 1248,
@@ -11,9 +80,10 @@ export const DEFAULT_SOFTER_WORLD_DATA = {
 };
 
 export async function getSofterWorldData(
-	params: z.infer<typeof paramsSchema>,
+	rawParams?: Partial<z.infer<typeof paramsSchema>>,
 ): Promise<z.infer<typeof dataSchema>> {
-	let comicId = params?.comicId ?? 0;
+	const params = paramsSchema.parse(rawParams ?? {});
+	let comicId = params.comicId;
 	if (!comicId || comicId < 1 || comicId > LATEST_COMIC_ID) {
 		comicId = randomInt(1, LATEST_COMIC_ID + 1);
 	}
@@ -41,8 +111,23 @@ export async function getSofterWorldData(
 
 		if (match) {
 			const isFirstSrc = match[1].startsWith("http");
-			const imageUrl = isFirstSrc ? match[1] : match[2];
+			let imageUrl = isFirstSrc ? match[1] : match[2];
 			const hoverText = isFirstSrc ? match[2] : match[1];
+
+			if (
+				params?.ditherAlgorithm &&
+				params.ditherAlgorithm !== "none" &&
+				params?.palette &&
+				params.palette !== "none"
+			) {
+				imageUrl = await applyComicDithering(
+					imageUrl,
+					params.ditherAlgorithm as ColorDitheringMethod,
+					params.palette,
+					(params.colorMetric ?? "ciede2000") as ColorMetric,
+				);
+			}
+
 			return {
 				comicId,
 				imageUrl,

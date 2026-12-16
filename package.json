@@ -28,6 +28,7 @@
 		"start": "sh scripts/start-standalone.sh",
 		"port": "node scripts/get-port.js",
 		"docker:build": "docker compose build byos-next",
+		"docker:dev": "docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build",
 		"docker:redeploy": "docker compose up -d --build byos-next",
 		"docker:logs": "docker compose logs -f",
 		"docker:logs:app": "docker compose logs -f byos-next",

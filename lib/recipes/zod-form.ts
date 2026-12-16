@@ -62,7 +62,7 @@ function detectFieldType(schema: z.ZodTypeAny): RecipeParamType | null {
 	const base = unwrapToBaseType(schema);
 	const internals = (base as unknown as { _zod?: ZodInternals })._zod;
 	const t = internals?.def.type;
-	if (t === "string") return "string";
+	if (t === "string" || t === "enum") return "string";
 	if (t === "number") return "number";
 	if (t === "boolean") return "boolean";
 	return null;

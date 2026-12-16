@@ -25,6 +25,18 @@ describe("A Softer World recipe", () => {
 	it("provides safe defaults for params and data schemas", () => {
 		const parsedParams = paramsSchema.parse({});
 		expect(parsedParams.comicId).toBe(0);
+		expect(parsedParams.ditherAlgorithm).toBe("none");
+		expect(parsedParams.palette).toBe("none");
+		expect(parsedParams.colorMetric).toBe("ciede2000");
+
+		const customParams = paramsSchema.parse({
+			ditherAlgorithm: "atkinson",
+			palette: "inky-7",
+			colorMetric: "euclidean_bt709",
+		});
+		expect(customParams.ditherAlgorithm).toBe("atkinson");
+		expect(customParams.palette).toBe("inky-7");
+		expect(customParams.colorMetric).toBe("euclidean_bt709");
 
 		const parsedData = dataSchema.parse({});
 		expect(parsedData.comicId).toBe(1248);
