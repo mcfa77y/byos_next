@@ -1,14 +1,6 @@
-import fs from "fs";
 import { Geist_Mono as FontMono, Geist as FontSans } from "next/font/google";
 import localFont from "next/font/local";
-import path from "path";
 import { cache } from "react";
-
-const fontPaths = {
-	blockKie: path.join(process.cwd(), "public", "fonts", "BlockKie.ttf"),
-	geneva9: path.join(process.cwd(), "public", "fonts", "geneva-9.ttf"),
-	inter: path.join(process.cwd(), "public", "fonts", "Inter_18pt-Regular.ttf"),
-};
 
 // System fonts configuration
 export const fontSans = FontSans({
@@ -72,10 +64,11 @@ export const getAllFontVariables = () =>
 		.join(" ");
 
 export const loadFont = cache(() => {
+	if (typeof window !== "undefined") return null;
 	try {
 		return Object.entries(fontPaths).reduce(
 			(acc, [fontName, fontPath]) => {
-				acc[fontName] = Buffer.from(fs.readFileSync(fontPath));
+				acc[fontName] = Buffer.from(fs.readFileSync(fontPath as string));
 				return acc;
 			},
 			{} as Record<string, Buffer>,
@@ -92,8 +85,8 @@ export const loadFont = cache(() => {
  * @returns Array of font configurations for Takumi
  */
 export const getTakumiFonts = () => {
-	const fonts = loadFont();
-	if (!fonts) return [];
+	const loadedFonts = loadFont();
+	if (!loadedFonts) return [];
 	const weight = 400 as const;
 	const style = "normal" as const;
 
