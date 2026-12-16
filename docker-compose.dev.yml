@@ -4,10 +4,13 @@ services:
       context: .
       dockerfile: Dockerfile.dev
     image: byos-next:dev
-    command: pnpm dev --hostname 0.0.0.0 --port 3000
+    stdin_open: true
+    tty: true
+    command: sh -c "pnpm generate:sql && pnpm generate:recipes && pnpm exec next dev --webpack --hostname 0.0.0.0 --port 3000"
     environment:
       - NODE_ENV=development
     volumes:
+      - ./package.json:/app/package.json:ro
       - ./app:/app/app
       - ./components:/app/components
       - ./lib:/app/lib
