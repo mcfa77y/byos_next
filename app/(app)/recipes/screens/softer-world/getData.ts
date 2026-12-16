@@ -1,5 +1,4 @@
 import { randomInt } from "node:crypto";
-import sharp from "sharp";
 import type { z } from "zod";
 import {
 	type ColorDitheringMethod,
@@ -23,6 +22,9 @@ async function applyComicDithering(
 		const imgRes = await fetch(imageUrl);
 		if (!imgRes.ok) return imageUrl;
 
+		// Lazy-import sharp to prevent Next.js webpack/edge bundler from attempting to package
+		// native C++ binaries during instrumentation/client recipe synchronization.
+		const { default: sharp } = await import("sharp");
 		const arrayBuffer = await imgRes.arrayBuffer();
 		const buffer = Buffer.from(arrayBuffer);
 		const { data: rawData, info } = await sharp(buffer)

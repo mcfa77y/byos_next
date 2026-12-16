@@ -11,6 +11,8 @@ services:
       - NODE_ENV=development
     volumes:
       - ./package.json:/app/package.json:ro
+      - ./next.config.ts:/app/next.config.ts
+      - ./instrumentation.ts:/app/instrumentation.ts
       - ./app:/app/app
       - ./components:/app/components
       - ./lib:/app/lib
