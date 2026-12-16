@@ -7,7 +7,6 @@ import {
 } from "@/lib/recipes/render/frame";
 import { rewriteReactImagesForDevice } from "@/lib/recipes/render/image-dither-intercept";
 import { resolveImageDitherPolicy } from "@/lib/recipes/render/image-dither-policy";
-import { getRenderScale } from "@/lib/recipes/render/settings";
 import { getRendererType, getRenderScale } from "@/lib/recipes/render/settings";
 import { renderWithSatori } from "@/lib/recipes/renderers/satori";
 import { renderWithTakumi } from "@/lib/recipes/renderers/takumi";

@@ -4,8 +4,7 @@
 export const SQL_STATEMENTS = {
 	"0000_initial_schema": {
 		title: "Initial Database Schema",
-		description:
-			"Creates the complete initial database schema including UUID extension, devices, playlists, playlist_items, logs, and system_logs tables",
+		description: "Creates the complete initial database schema including UUID extension, devices, playlists, playlist_items, logs, and system_logs tables",
 		sql: `CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
 CREATE TABLE IF NOT EXISTS public.devices (
@@ -85,8 +84,7 @@ CREATE INDEX IF NOT EXISTS idx_system_logs_level ON public.system_logs (level);`
 	},
 	"0001_add_device_status_fields": {
 		title: "Add Device Status Fields",
-		description:
-			"Add battery_voltage, firmware_version, and rssi columns to the devices table",
+		description: "Add battery_voltage, firmware_version, and rssi columns to the devices table",
 		sql: `-- Add battery_voltage, firmware_version, and rssi columns to the devices table
 ALTER TABLE devices 
 ADD COLUMN IF NOT EXISTS battery_voltage NUMERIC,
@@ -100,15 +98,13 @@ COMMENT ON COLUMN devices.rssi IS 'WiFi signal strength in dBm';`,
 	},
 	"0002_add_playlist_index_to_devices": {
 		title: "Add Playlist Index to Devices",
-		description:
-			"Adds current_playlist_index column to devices table for tracking playlist position",
+		description: "Adds current_playlist_index column to devices table for tracking playlist position",
 		sql: `ALTER TABLE devices
 ADD COLUMN IF NOT EXISTS current_playlist_index INT DEFAULT 0;`,
 	},
 	"0003_add_playlists": {
 		title: "Add Playlists and Playlist Items",
-		description:
-			"Creates the playlists and playlist_items tables and adds playlist support to devices table",
+		description: "Creates the playlists and playlist_items tables and adds playlist support to devices table",
 		sql: `-- playlists table
 CREATE TABLE IF NOT EXISTS playlists (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -135,8 +131,7 @@ ADD COLUMN IF NOT EXISTS playlist_id UUID REFERENCES playlists(id),
 	},
 	"0004_add_mixups": {
 		title: "Add Mixups and Display Mode",
-		description:
-			"Creates mixups tables and replaces use_playlist with display_mode enum",
+		description: "Creates mixups tables and replaces use_playlist with display_mode enum",
 		sql: `-- Create enum for layout IDs
 DO $$
 BEGIN
@@ -215,8 +210,7 @@ $$;`,
 	},
 	"0005_add_screen_size_settings": {
 		title: "Add Screen Size Settings",
-		description:
-			"Adds screen width, height, orientation, and grayscale level to devices table",
+		description: "Adds screen width, height, orientation, and grayscale level to devices table",
 		sql: `-- Add screen dimensions and settings columns
 ALTER TABLE devices
 ADD COLUMN IF NOT EXISTS screen_width INTEGER DEFAULT 800,
@@ -267,8 +261,7 @@ CREATE INDEX IF NOT EXISTS "verification_identifier_idx" on "verification" ("ide
 	},
 	"0008_add_admin_plugin": {
 		title: "Add Admin Plugin Fields",
-		description:
-			"Adds role, banned, banReason, banExpires to user table and impersonatedBy to session table for better-auth admin plugin",
+		description: "Adds role, banned, banReason, banExpires to user table and impersonatedBy to session table for better-auth admin plugin",
 		sql: `-- Add admin fields to user table
 ALTER TABLE "user" ADD COLUMN IF NOT EXISTS "role" text DEFAULT 'user';
 ALTER TABLE "user" ADD COLUMN IF NOT EXISTS "banned" boolean DEFAULT false;
@@ -283,8 +276,7 @@ CREATE INDEX IF NOT EXISTS "user_role_idx" ON "user" ("role");`,
 	},
 	"0009_add_user_tenancy": {
 		title: "Add User Tenancy with Row Level Security",
-		description:
-			"Adds user_id to tables, implements PostgreSQL RLS, and creates app role for RLS enforcement",
+		description: "Adds user_id to tables, implements PostgreSQL RLS, and creates app role for RLS enforcement",
 		sql: `-- =============================================================================
 -- Part 1: Add user_id columns
 -- =============================================================================
@@ -463,8 +455,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO by
 	},
 	"0010_add_recipes": {
 		title: "Add Recipes and Recipe Files",
-		description:
-			"Creates recipes table (react + liquid types), recipe_files table, RLS policies, and adds recipe_id FK to mixup_slots",
+		description: "Creates recipes table (react + liquid types), recipe_files table, RLS policies, and adds recipe_id FK to mixup_slots",
 		sql: `-- =============================================================================
 -- Part 1: Create recipe_type enum
 -- =============================================================================
@@ -623,8 +614,7 @@ CREATE INDEX IF NOT EXISTS idx_mixup_slots_recipe_id ON mixup_slots (recipe_id);
 	},
 	"0011_add_device_model": {
 		title: "Add Device Model",
-		description:
-			"Persist the TRMNL panel model reported by the device firmware",
+		description: "Persist the TRMNL panel model reported by the device firmware",
 		sql: `-- in the \`Model\` request header, plus an optional palette override when a
 -- model declares multiple supported palettes (e.g. seeed_e1002 → bw|color-6a).
 --
@@ -643,8 +633,7 @@ COMMENT ON COLUMN devices.palette_id IS 'Optional palette override when the devi
 	},
 	"0012_create_schema_migrations": {
 		title: "Create Schema Migrations Ledger",
-		description:
-			"Tracks applied migration files so setup runs only pending migrations.",
+		description: "Tracks applied migration files so setup runs only pending migrations.",
 		sql: `CREATE TABLE IF NOT EXISTS schema_migrations (
     name TEXT PRIMARY KEY,
     checksum TEXT NOT NULL,
@@ -653,8 +642,7 @@ COMMENT ON COLUMN devices.palette_id IS 'Optional palette override when the devi
 	},
 	"0013_seed_mono_user": {
 		title: "Seed mono user for auth-disabled deployments",
-		description:
-			"When AUTH_ENABLED=false, the app scopes RLS with a stable user id; this row satisfies FKs on user_id columns.",
+		description: "When AUTH_ENABLED=false, the app scopes RLS with a stable user id; this row satisfies FKs on user_id columns.",
 		sql: `INSERT INTO "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt", "role")
 VALUES (
     'byos_mono_user',
@@ -687,8 +675,7 @@ WHERE user_id IS NULL;`,
 	},
 	"0014_harden_rls": {
 		title: "Harden RLS policies",
-		description:
-			"Tightens tenant writes, scopes child tables through their parent rows, and fixes screen config uniqueness for per-user settings.",
+		description: "Tightens tenant writes, scopes child tables through their parent rows, and fixes screen config uniqueness for per-user settings.",
 		sql: `-- =============================================================================
 -- Part 1: Screen configs should be unique per user, not globally per screen
 -- =============================================================================
@@ -930,8 +917,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON mixup_slots TO byos_app;`,
 	},
 	"0015_add_plugin_settings": {
 		title: "Add Plugin Settings",
-		description:
-			"Stores local TRMNL-compatible plugin settings, data, markup, and archives.",
+		description: "Stores local TRMNL-compatible plugin settings, data, markup, and archives.",
 		sql: `CREATE TABLE IF NOT EXISTS plugin_settings (
   id BIGSERIAL PRIMARY KEY,
   uuid TEXT NOT NULL UNIQUE,
@@ -986,10 +972,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON plugin_settings TO byos_app;
 GRANT USAGE, SELECT ON SEQUENCE plugin_settings_id_seq TO byos_app;`,
 	},
 	"0016_align_trmnl_contract": {
-		title:
-			"Align TRMNL contract — capability URLs, shared recipe seeding, device sleep",
-		description:
-			"Adds plugin_settings UUID capability policy (no-auth webhooks), shared-recipe seed policy under RLS, and device sleep columns to match TRMNL PATCH /devices/{id}.",
+		title: "Align TRMNL contract — capability URLs, shared recipe seeding, device sleep",
+		description: "Adds plugin_settings UUID capability policy (no-auth webhooks), shared-recipe seed policy under RLS, and device sleep columns to match TRMNL PATCH /devices/{id}.",
 		sql: `-- =============================================================================
 -- Part 1: Plugin settings — UUID acts as a capability URL (no session required)
 --
@@ -1051,8 +1035,7 @@ COMMENT ON COLUMN devices.sleep_end_time IS 'Quiet-hours end as minutes since mi
 	},
 	"0017_add_device_temperature_profile": {
 		title: "Add Device Temperature Profile",
-		description:
-			"Per-device color/shadow tuning profile sent back to the firmware",
+		description: "Per-device color/shadow tuning profile sent back to the firmware",
 		sql: `-- on /api/display as \`temperature_profile\`. Firmware advertises support via the
 -- \`temperature-profile: true\` request header; we cache that capability flag so
 -- the UI can decide whether to expose the setting.
@@ -1075,8 +1058,7 @@ COMMENT ON COLUMN devices.supports_temperature_profile IS 'TRUE when the device 
 	},
 	"0018_remove_mixup_recipe_slug": {
 		title: "Remove Legacy Mixup Recipe Slug",
-		description:
-			"Removes the denormalized mixup_slots.recipe_slug column after recipe_id became the only recipe reference.",
+		description: "Removes the denormalized mixup_slots.recipe_slug column after recipe_id became the only recipe reference.",
 		sql: `UPDATE mixup_slots AS slot
 SET recipe_id = (
     SELECT recipe.id
@@ -1112,8 +1094,7 @@ ALTER TABLE mixup_slots DROP COLUMN IF EXISTS recipe_slug;`,
 	},
 	"0019_add_device_api_key_rls_policy": {
 		title: "Add device access-token RLS lookup",
-		description:
-			"Allows TRMNL device callbacks to resolve their owning user from the Access-Token header before switching to normal user-scoped RLS.",
+		description: "Allows TRMNL device callbacks to resolve their owning user from the Access-Token header before switching to normal user-scoped RLS.",
 		sql: `DROP POLICY IF EXISTS devices_api_key_select_policy ON devices;
 
 CREATE POLICY devices_api_key_select_policy ON devices
@@ -1125,8 +1106,7 @@ CREATE POLICY devices_api_key_select_policy ON devices
 	},
 	"0020_add_pending_device_claims": {
 		title: "Add Pending Device Claims",
-		description:
-			"Stores server-side claim mappings for unowned devices that show claim codes on /api/display.",
+		description: "Stores server-side claim mappings for unowned devices that show claim codes on /api/display.",
 		sql: `CREATE TABLE IF NOT EXISTS pending_device_claims (
     claim_hash TEXT PRIMARY KEY,
     api_key TEXT NOT NULL,
@@ -1143,10 +1123,8 @@ CREATE INDEX IF NOT EXISTS pending_device_claims_last_seen_idx
     ON pending_device_claims (last_seen_at DESC);`,
 	},
 	"0021_wrap_rls_perf_initplan": {
-		title:
-			"Wrap RLS session lookups in (select ...) for per-statement evaluation",
-		description:
-			"Recreates tenant RLS policies with current_setting() calls wrapped in scalar subqueries so Postgres evaluates them once per statement (InitPlan) instead of once per row. Idempotent (DROP POLICY IF EXISTS + CREATE). Predicate-equivalent; row visibility unchanged. Refs #81.",
+		title: "Wrap RLS session lookups in (select ...) for per-statement evaluation",
+		description: "Recreates tenant RLS policies with current_setting() calls wrapped in scalar subqueries so Postgres evaluates them once per statement (InitPlan) instead of once per row. Idempotent (DROP POLICY IF EXISTS + CREATE). Predicate-equivalent; row visibility unchanged. Refs #81.",
 		sql: `-- A bare current_setting() in a policy predicate is re-evaluated once per row.
 -- Wrapping it as (select current_setting(...)) lets the planner cache it as an
 -- InitPlan for the whole statement -- the Supabase-documented RLS perf pattern.
@@ -1329,10 +1307,9 @@ CREATE POLICY plugin_settings_capability_select_policy ON plugin_settings
         AND uuid = (select current_setting('app.capability_lookup_uuid', true))
     );`,
 	},
-	validate_schema: {
+	"validate_schema": {
 		title: "Validate Database Schema",
-		description:
-			"Validates that all required tables exist in the public schema. Returns list of tables with their status and identifies any missing tables.",
+		description: "Validates that all required tables exist in the public schema. Returns list of tables with their status and identifies any missing tables.",
 		sql: `-- Check for missing required tables
 -- Returns empty result if all tables exist, or rows with missing table names if any are missing
 SELECT 
@@ -1345,5 +1322,5 @@ WHERE NOT EXISTS (
     AND table_type = 'BASE TABLE'
     AND table_name = expected_table
 );`,
-	},
+	}
 };
