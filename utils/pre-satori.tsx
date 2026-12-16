@@ -4,7 +4,7 @@ import {
 	DEFAULT_IMAGE_HEIGHT,
 	DEFAULT_IMAGE_WIDTH,
 } from "@/lib/recipes/constants";
-import { getRendererType } from "@/lib/recipes/render/rasterize";
+import { getRendererType } from "@/lib/recipes/render/settings";
 import { cn } from "@/lib/utils";
 import {
 	getResetStyles,

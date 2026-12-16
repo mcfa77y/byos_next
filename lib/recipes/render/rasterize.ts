@@ -56,12 +56,7 @@ function getRasterDimensions(
 	return { width: width * scaleFactor, height: height * scaleFactor };
 }
 
-export function getRendererType(): "takumi" | "satori" | "browser" {
-	const renderer = process.env.REACT_RENDERER?.toLowerCase();
-	if (renderer === "satori") return "satori";
-	if (renderer === "browser") return "browser";
-	return "takumi";
-}
+export { getRendererType };
 
 export async function rasterize(
 	options: RasterizeOptions,

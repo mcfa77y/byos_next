@@ -7,3 +7,10 @@ export function getRenderScale(
 ): number {
 	return settings?.supersample ? SUPERSAMPLE_SCALE : 1;
 }
+
+export function getRendererType(): "takumi" | "satori" | "browser" {
+	const renderer = process.env.REACT_RENDERER?.toLowerCase();
+	if (renderer === "satori") return "satori";
+	if (renderer === "browser") return "browser";
+	return "takumi";
+}

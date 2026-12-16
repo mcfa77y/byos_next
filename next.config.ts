@@ -2,6 +2,10 @@ import { existsSync } from "fs";
 import type { NextConfig } from "next";
 
 const serverExternalPackages = [
+	"sharp",
+	"pg",
+	"puppeteer-core",
+	"puppeteer",
 	"@takumi-rs/core",
 	"@takumi-rs/helpers",
 	"@sparticuz/chromium-min",
@@ -46,6 +50,18 @@ const nextConfig: NextConfig = {
 			{ protocol: "https", hostname: "trmnl.s3.us-east-2.amazonaws.com" },
 			{ protocol: "https", hostname: "trmnl-public.s3.us-east-2.amazonaws.com" },
 		],
+	},
+	turbopack: {},
+	webpack: (config, { isServer }) => {
+		if (!isServer) {
+			config.resolve.fallback = {
+				...config.resolve.fallback,
+				fs: false,
+				path: false,
+				child_process: false,
+			};
+		}
+		return config;
 	},
 };
 

@@ -25,7 +25,7 @@ import {
 	updateDeviceStatus,
 } from "./utils";
 
-export const DEFAULT_REFRESH_RATE = DISPLAY_FALLBACK_REFRESH_SECONDS;
+const DEFAULT_REFRESH_RATE = DISPLAY_FALLBACK_REFRESH_SECONDS;
 
 function errorImageQuery(baseQueryParams: string, message: string): string {
 	const params = new URLSearchParams(baseQueryParams);

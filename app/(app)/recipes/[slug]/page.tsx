@@ -27,7 +27,7 @@ import {
 	fetchLiquidRecipeSettings,
 	renderLiquidRecipe,
 } from "@/lib/recipes/liquid-renderer";
-import { getRendererType } from "@/lib/recipes/render/rasterize";
+import { getRendererType } from "@/lib/recipes/render/settings";
 import { resolveReactRecipe } from "@/lib/recipes/runtime/react";
 import { zodObjectToParamDefinitions } from "@/lib/recipes/zod-form";
 import { listModels, listPalettes } from "@/lib/trmnl/registry";
