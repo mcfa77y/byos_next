@@ -27,6 +27,7 @@ type PreviewModel = {
 	width: number;
 	height: number;
 	palette_ids: string[];
+	default_palette_id?: string;
 };
 
 type PreviewPalette = {
@@ -36,6 +37,12 @@ type PreviewPalette = {
 
 function chooseDefaultPaletteId(model: PreviewModel | null): string {
 	if (!model) return "";
+	if (
+		model.default_palette_id &&
+		model.palette_ids.includes(model.default_palette_id)
+	) {
+		return model.default_palette_id;
+	}
 	return (
 		model.palette_ids.find((id) => id.startsWith("color-")) ??
 		model.palette_ids[0] ??
@@ -51,6 +58,8 @@ interface RecipePreviewStageProps {
 	devicePipeline?: ReactNode;
 	reactPipeline?: ReactNode;
 	defaultFormat?: FormatKey;
+	defaultModel?: string;
+	defaultPaletteId?: string;
 	/** When provided, a model selector drives device / React preview resolution. */
 	trmnlModels?: PreviewModel[];
 	trmnlPalettes?: PreviewPalette[];
@@ -74,6 +83,8 @@ export function RecipePreviewStage({
 	devicePipeline,
 	reactPipeline,
 	defaultFormat = "device",
+	defaultModel,
+	defaultPaletteId,
 	trmnlModels,
 	trmnlPalettes,
 	simulateReactPreviewInIframe = true,
@@ -91,16 +102,26 @@ export function RecipePreviewStage({
 			),
 		[trmnlModels],
 	);
+	const effectiveDefaultModel = defaultModel ?? DEFAULT_MODEL_NAME;
 	const [modelName, setModelName] = useState<string>(() => {
-		if (!sortedModels.length) return DEFAULT_MODEL_NAME;
-		const preferred = sortedModels.find((m) => m.name === DEFAULT_MODEL_NAME);
+		if (!sortedModels.length) return effectiveDefaultModel;
+		const preferred = sortedModels.find(
+			(m) => m.name === effectiveDefaultModel,
+		);
 		return preferred?.name ?? sortedModels[0].name;
 	});
 	const initialModel =
-		sortedModels.find((m) => m.name === DEFAULT_MODEL_NAME) ?? sortedModels[0];
-	const [paletteId, setPaletteId] = useState<string>(() =>
-		chooseDefaultPaletteId(initialModel ?? null),
-	);
+		sortedModels.find((m) => m.name === effectiveDefaultModel) ??
+		sortedModels[0];
+	const [paletteId, setPaletteId] = useState<string>(() => {
+		if (
+			defaultPaletteId &&
+			initialModel?.palette_ids.includes(defaultPaletteId)
+		) {
+			return defaultPaletteId;
+		}
+		return chooseDefaultPaletteId(initialModel ?? null);
+	});
 	const [loadedReactPreviewSrc, setLoadedReactPreviewSrc] = useState<
 		string | null
 	>(null);

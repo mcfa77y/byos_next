@@ -3,10 +3,7 @@ import {
 	compositePreservedTextBoxes,
 	detectTextBoxes,
 } from "@/lib/render/image-text-mask";
-import {
-	clampByte,
-	quantizeValue,
-} from "@/lib/render/quantize";
+import { clampByte, quantizeValue } from "@/lib/render/quantize";
 import type { RGB } from "@/lib/trmnl/palette-colors";
 import {
 	type ColorDitheringMethod,

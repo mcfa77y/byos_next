@@ -16,6 +16,8 @@ describe("A Softer World recipe", () => {
 		expect(definition.meta.slug).toBe("softer-world");
 		expect(definition.meta.title).toBe("A Softer World");
 		expect(definition.meta.published).toBe(true);
+		expect(definition.meta.defaultModel).toBe("inky_frame_7_3");
+		expect(definition.meta.defaultPaletteId).toBe("color-7a");
 		expect(definition.paramsSchema).toBe(paramsSchema);
 		expect(definition.dataSchema).toBe(dataSchema);
 		expect(typeof definition.getData).toBe("function");

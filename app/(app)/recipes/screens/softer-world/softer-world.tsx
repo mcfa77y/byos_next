@@ -25,6 +25,7 @@ export default function SofterWorld({
 	width?: number;
 	height?: number;
 	screen?: ScreenProfile;
+	params?: z.infer<typeof paramsSchema>;
 	data: z.infer<typeof dataSchema>;
 }>) {
 	const screenProfile = screen ?? createScreenProfile({ width, height });
@@ -90,6 +91,8 @@ export const definition: RecipeDefinition<
 		tags: ["comic", "webcomic", "humor"],
 		category: "display-components",
 		version: "0.1.0",
+		defaultModel: "inky_frame_7_3",
+		defaultPaletteId: "color-7a",
 		renderSettings: {
 			imageDither: "floyd-steinberg",
 			preserveTextBoxes: true,
@@ -100,7 +103,13 @@ export const definition: RecipeDefinition<
 	getData: async (params) => {
 		return await getSofterWorldData(params);
 	},
-	Component: ({ width, height, screen, data }) => (
-		<SofterWorld width={width} height={height} screen={screen} data={data} />
+	Component: ({ width, height, screen, params, data }) => (
+		<SofterWorld
+			width={width}
+			height={height}
+			screen={screen}
+			params={params}
+			data={data}
+		/>
 	),
 };

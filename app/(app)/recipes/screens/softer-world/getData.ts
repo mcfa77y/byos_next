@@ -5,9 +5,6 @@ import { type dataSchema, paramsSchema } from "./schema";
 
 export { LATEST_COMIC_ID } from "./constants";
 
-		// Lazy-import sharp to prevent Next.js webpack/edge bundler from attempting to package
-		// native C++ binaries during instrumentation/client recipe synchronization.
-		const { default: sharp } = await import("sharp");
 export const DEFAULT_SOFTER_WORLD_DATA = {
 	comicId: 1248,
 	imageUrl: "https://www.asofterworld.com/clean/ruby.jpg",

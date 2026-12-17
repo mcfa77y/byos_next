@@ -36,6 +36,14 @@ export type RecipeMeta = {
 	updatedAt?: string;
 	renderSettings?: RecipeRenderSettings;
 	/**
+	 * Default device model identifier for recipe preview (e.g. "inky_frame_7_3", "og_plus").
+	 */
+	defaultModel?: string;
+	/**
+	 * Default palette identifier for recipe preview (e.g. "color-7a", "bw").
+	 */
+	defaultPaletteId?: string;
+	/**
 	 * Hides the recipe from the catalog and parameter form. Used for built-ins
 	 * like `not-found` whose props are injected by the runtime, not by users.
 	 */

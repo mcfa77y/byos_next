@@ -237,11 +237,19 @@ export default async function RecipePage({
 	searchParams,
 }: {
 	params: Promise<{ slug: string }>;
-	searchParams: Promise<{ format?: string }>;
+	searchParams: Promise<{
+		format?: string;
+		model?: string;
+		palette_id?: string;
+	}>;
 }) {
 	await connection();
 	const { slug } = await params;
-	const { format } = await searchParams;
+	const {
+		format,
+		model: queryModel,
+		palette_id: queryPaletteId,
+	} = await searchParams;
 	const isPortrait = format === "portrait";
 	const imageWidth = isPortrait ? DEFAULT_IMAGE_HEIGHT : DEFAULT_IMAGE_WIDTH;
 	const imageHeight = isPortrait ? DEFAULT_IMAGE_WIDTH : DEFAULT_IMAGE_HEIGHT;
@@ -296,6 +304,8 @@ export default async function RecipePage({
 					<RecipePreviewStage
 						slug={slug}
 						isPortrait={isPortrait}
+						defaultModel={queryModel ?? meta.defaultModel}
+						defaultPaletteId={queryPaletteId ?? meta.defaultPaletteId}
 						trmnlModels={trmnlModels}
 						trmnlPalettes={trmnlPalettes}
 						deviceNode={<EmptyState>Device preview unavailable</EmptyState>}
@@ -398,6 +408,8 @@ export default async function RecipePage({
 				<RecipePreviewStage
 					slug={slug}
 					isPortrait={isPortrait}
+					defaultModel={queryModel}
+					defaultPaletteId={queryPaletteId}
 					trmnlModels={trmnlModels}
 					trmnlPalettes={trmnlPalettes}
 					simulateReactPreviewInIframe={false}

@@ -9,6 +9,7 @@ import {
 	deviceRenderTargetNeedsReduction,
 	resolveDeviceRenderTarget,
 } from "@/lib/trmnl/palette-colors";
+import type { ColorMetric } from "@/utils/color-dither";
 
 export type ImageFitMode = "fill" | "inside" | "cover" | "contain";
 
