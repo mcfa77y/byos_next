@@ -42,7 +42,11 @@ export function resolveImageDitherPolicy({
 	}
 
 	return hasDeviceImagePreparationTarget(profile)
-		? { mode: "floyd-steinberg", profile }
+		? {
+				mode: "floyd-steinberg",
+				profile,
+				preserveTextBoxes: renderSettings?.preserveTextBoxes === true,
+				ditherAlgorithm:
 					renderSettings?.imageDither === "snap" ? "snap" : "floyd-steinberg",
 			}
 		: IMAGE_DITHER_OFF;
