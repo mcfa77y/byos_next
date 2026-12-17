@@ -4,6 +4,8 @@ import {
 	type ImageFitMode,
 	prepareImageForDevice,
 } from "@/lib/render/device-image-prep";
+import type { PaletteReductionMode } from "@/lib/render/palette-reduction";
+import type { ColorMetric } from "@/utils/color-dither";
 import { logger } from "../logger";
 import type { ImageDitherPolicy } from "./image-dither-policy";
 
@@ -83,6 +85,8 @@ async function prepareSrc({
 	height,
 	fit,
 	filter,
+	ditherOverride,
+	metricOverride,
 	cache,
 }: {
 	src: string;
@@ -91,14 +95,19 @@ async function prepareSrc({
 	height?: number;
 	fit?: ImageFitMode;
 	filter?: string;
+	ditherOverride?: string;
+	metricOverride?: string;
 	cache: Map<string, Promise<string>>;
 }): Promise<string> {
 	if (policy.mode === "off" || isSkippableImageSrc(src)) return src;
 
-	const ditherMode = policy.ditherAlgorithm ?? "floyd-steinberg";
+	const ditherMode = (ditherOverride ??
+		policy.ditherAlgorithm ??
+		"floyd-steinberg") as PaletteReductionMode;
+	const colorMetric = metricOverride as ColorMetric | undefined;
 	const preserveTextBoxes = policy.preserveTextBoxes ?? false;
 
-	const key = `${src}|${width ?? ""}|${height ?? ""}|${fit ?? ""}|${filter ?? ""}|${ditherMode}|${preserveTextBoxes}`;
+	const key = `${src}|${width ?? ""}|${height ?? ""}|${fit ?? ""}|${filter ?? ""}|${ditherMode}|${preserveTextBoxes}|${colorMetric ?? ""}`;
 	const cached = cache.get(key);
 	if (cached) return cached;
 
@@ -110,6 +119,7 @@ async function prepareSrc({
 		fit,
 		filter,
 		dither: ditherMode,
+		colorMetric,
 		preserveTextBoxes,
 	})
 		.then((image) => image.dataUrl)
@@ -189,9 +199,23 @@ async function rewriteNode(
 	const styles = getImageStyles(props);
 
 	if (type === "img" && typeof props.src === "string") {
+		const ditherOverride =
+			typeof props["data-dither-algorithm"] === "string"
+				? props["data-dither-algorithm"]
+				: undefined;
+		const metricOverride =
+			typeof props["data-color-metric"] === "string"
+				? props["data-color-metric"]
+				: undefined;
+
+		delete nextProps["data-dither-algorithm"];
+		delete nextProps["data-color-metric"];
+
 		nextProps.src = await prepareSrc({
 			src: props.src,
 			policy,
+			ditherOverride,
+			metricOverride,
 			...styles,
 			cache,
 		});

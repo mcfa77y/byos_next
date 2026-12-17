@@ -18,6 +18,7 @@ export type PrepareImageForDeviceInput = {
 	width?: number;
 	height?: number;
 	dither?: PaletteReductionMode;
+	colorMetric?: ColorMetric;
 	fit?: ImageFitMode;
 	filter?: string;
 	preserveTextBoxes?: boolean;
@@ -143,6 +144,7 @@ export async function prepareImageForDevice({
 	width,
 	height,
 	dither = "floyd-steinberg",
+	colorMetric,
 	fit,
 	filter,
 	preserveTextBoxes = false,
@@ -166,6 +168,7 @@ export async function prepareImageForDevice({
 			target.targetPalette,
 			dither,
 			preserveTextBoxes,
+			colorMetric,
 		);
 	} else if (
 		typeof target.channelBitDepth === "number" &&

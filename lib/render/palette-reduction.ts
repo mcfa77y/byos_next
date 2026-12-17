@@ -5,10 +5,15 @@ import {
 } from "@/lib/render/image-text-mask";
 import {
 	clampByte,
-	floydSteinbergQuantize,
 	quantizeValue,
 } from "@/lib/render/quantize";
 import type { RGB } from "@/lib/trmnl/palette-colors";
+import {
+	type ColorDitheringMethod,
+	type ColorMetric,
+	processColorDithering,
+	type RGBColor,
+} from "@/utils/color-dither";
 
 type Lab = {
 	l: number;
@@ -18,7 +23,10 @@ type Lab = {
 
 type LabPaletteColor = RGB & { lab: Lab };
 
-export type PaletteReductionMode = "snap" | "floyd-steinberg";
+export type PaletteReductionMode =
+	| "snap"
+	| "floyd-steinberg"
+	| ColorDitheringMethod;
 
 function pivotRgb(value: number): number {
 	const normalized = value / 255;
@@ -105,41 +113,61 @@ export function snapRgbToPalette(
 	return output;
 }
 
-function floydSteinbergRgbToPalette(
-	data: Uint8Array | Buffer,
-	width: number,
-	height: number,
-	paletteColors: RGB[],
-): Uint8Array {
-	const palette = createLabPalette(paletteColors);
-	return floydSteinbergQuantize(data, width, height, 3, ([r, g, b]) => {
-		const nextColor = nearestPaletteColor(
-			{
-				r: clampByte(r ?? 0),
-				g: clampByte(g ?? 0),
-				b: clampByte(b ?? 0),
-			},
-			palette,
-		);
-		return [nextColor.r, nextColor.g, nextColor.b];
-	});
-}
-
 export async function reducePngToPalette(
 	png: Buffer,
 	paletteColors: RGB[],
-	mode: PaletteReductionMode,
+	mode: PaletteReductionMode = "floyd-steinberg",
 	preserveTextBoxes = false,
+	colorMetric: ColorMetric = "euclidean_bt709",
 ): Promise<Buffer> {
 	const source = await sharp(png)
 		.removeAlpha()
 		.raw()
 		.toBuffer({ resolveWithObject: true });
 	const { width, height } = source.info;
-	let output =
-		mode === "floyd-steinberg"
-			? floydSteinbergRgbToPalette(source.data, width, height, paletteColors)
-			: snapRgbToPalette(source.data, paletteColors);
+	let output: Uint8Array;
+
+	try {
+		const method: ColorDitheringMethod =
+			mode === "snap"
+				? "threshold"
+				: mode === "floyd-steinberg"
+					? "floydSteinberg"
+					: (mode as ColorDitheringMethod);
+
+		const totalPixels = width * height;
+		const rgbaSource = new Uint8Array(totalPixels * 4);
+		for (let p = 0, i = 0, j = 0; p < totalPixels; p++, i += 3, j += 4) {
+			rgbaSource[j] = source.data[i] ?? 0;
+			rgbaSource[j + 1] = source.data[i + 1] ?? 0;
+			rgbaSource[j + 2] = source.data[i + 2] ?? 0;
+			rgbaSource[j + 3] = 255;
+		}
+
+		const iqPalette: RGBColor[] = paletteColors.map((c) => [c.r, c.g, c.b]);
+		const ditheredRgba = processColorDithering(rgbaSource, {
+			width,
+			height,
+			palette: iqPalette,
+			method,
+			colorMetric,
+		});
+
+		const ditheredRgb = new Uint8Array(totalPixels * 3);
+		for (let p = 0, i = 0, j = 0; p < totalPixels; p++, i += 4, j += 3) {
+			ditheredRgb[j] = ditheredRgba[i] ?? 0;
+			ditheredRgb[j + 1] = ditheredRgba[i + 1] ?? 0;
+			ditheredRgb[j + 2] = ditheredRgba[i + 2] ?? 0;
+		}
+
+		output = ditheredRgb;
+	} catch (error) {
+		console.warn(
+			"[palette-reduction] Dithering engine failed, falling back to snap:",
+			error,
+		);
+		output = snapRgbToPalette(source.data, paletteColors);
+	}
 
 	if (preserveTextBoxes) {
 		try {

@@ -19,6 +19,7 @@ export default function SofterWorld({
 	width = DEFAULT_IMAGE_WIDTH,
 	height = DEFAULT_IMAGE_HEIGHT,
 	screen,
+	params,
 	data,
 }: Readonly<{
 	width?: number;
@@ -29,6 +30,15 @@ export default function SofterWorld({
 	const screenProfile = screen ?? createScreenProfile({ width, height });
 	const maxImgWidth = Math.round(screenProfile.logicalWidth - 32);
 	const maxImgHeight = Math.round(screenProfile.logicalHeight - 120);
+
+	const ditherAttr =
+		params?.ditherAlgorithm && params.ditherAlgorithm !== "none"
+			? params.ditherAlgorithm
+			: undefined;
+	const metricAttr =
+		params?.colorMetric && params.colorMetric !== "euclidean_bt709"
+			? params.colorMetric
+			: undefined;
 
 	return (
 		<PreSatori
@@ -48,6 +58,8 @@ export default function SofterWorld({
 						alt={`A Softer World #${data.comicId}`}
 						width={maxImgWidth}
 						height={maxImgHeight}
+						data-dither-algorithm={ditherAttr}
+						data-color-metric={metricAttr}
 						style={{
 							objectFit: "contain",
 							filter: "contrast(1.35) brightness(1.15) saturate(1.1)",

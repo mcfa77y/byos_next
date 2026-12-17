@@ -3,13 +3,18 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 import { getSofterWorldData } from "../app/(app)/recipes/screens/softer-world/getData";
-import { paramsSchema } from "../app/(app)/recipes/screens/softer-world/schema";
 import {
 	compositePreservedTextBoxes,
 	detectTextBoxes,
 } from "../lib/render/image-text-mask";
 import type { RGB } from "../lib/trmnl/palette-colors";
-import { PRESET_PALETTES } from "../utils/color-dither";
+import {
+	type ColorDitheringMethod,
+	type ColorMetric,
+	PRESET_PALETTES,
+	processColorDithering,
+	type RGBColor,
+} from "../utils/color-dither";
 
 const args = process.argv.slice(2);
 const isMatrix =
@@ -56,6 +61,54 @@ async function loadBufferFromSrc(src: string): Promise<Buffer> {
 	}
 	const res = await fetch(src);
 	return Buffer.from(await res.arrayBuffer());
+}
+
+async function ditherComicImage(
+	src: string,
+	method: ColorDitheringMethod,
+	paletteId: string,
+	colorMetric: ColorMetric,
+): Promise<string> {
+	const buf = await loadBufferFromSrc(src);
+	const { data: rawData, info } = await sharp(buf)
+		.ensureAlpha()
+		.raw()
+		.toBuffer({ resolveWithObject: true });
+
+	let paletteColors: RGBColor[];
+	if (paletteId === "monochrome") {
+		paletteColors = [
+			[0, 0, 0],
+			[255, 255, 255],
+		];
+	} else if (paletteId === "grayscale-4") {
+		paletteColors = [
+			[0, 0, 0],
+			[85, 85, 85],
+			[170, 170, 170],
+			[255, 255, 255],
+		];
+	} else {
+		paletteColors =
+			PRESET_PALETTES.find((p) => p.id === paletteId)?.colors ??
+			PRESET_PALETTES[0].colors;
+	}
+
+	const dithered = processColorDithering(rawData, {
+		width: info.width,
+		height: info.height,
+		palette: paletteColors,
+		method,
+		colorMetric,
+	});
+
+	const pngBuffer = await sharp(dithered, {
+		raw: { width: info.width, height: info.height, channels: 4 },
+	})
+		.png()
+		.toBuffer();
+
+	return `data:image/png;base64,${pngBuffer.toString("base64")}`;
 }
 
 async function applyTextBoxPreservation({
@@ -123,16 +176,21 @@ if (isMatrix) {
 		`[softer-world] Generating comparison matrix for Comic #${comicId} (Palette: ${targetPalette}, Metric: ${targetMetric})...`,
 	);
 
+	const baseData = await getSofterWorldData({ comicId });
+	const originalImageUrl = baseData.imageUrl;
+
 	const results = await Promise.all(
 		ALGORITHMS.map(async (algo) => {
-			const parsed = paramsSchema.parse({
-				comicId,
-				ditherAlgorithm: algo.id,
-				palette: algo.id === "none" ? "none" : targetPalette,
-				colorMetric: targetMetric,
-			});
-			const data = await getSofterWorldData(parsed);
-			return { ...algo, data };
+			if (algo.id === "none") {
+				return { ...algo, data: { ...baseData } };
+			}
+			const ditheredUrl = await ditherComicImage(
+				originalImageUrl,
+				algo.id as ColorDitheringMethod,
+				targetPalette,
+				targetMetric as ColorMetric,
+			);
+			return { ...algo, data: { ...baseData, imageUrl: ditheredUrl } };
 		}),
 	);
 
@@ -164,13 +222,17 @@ if (isMatrix) {
 		`[softer-world] Generating preview for Comic #${comicId} using ${selectedAlgo} (${targetPalette})...`,
 	);
 
-	const parsed = paramsSchema.parse({
-		comicId,
-		ditherAlgorithm: selectedAlgo,
-		palette: selectedAlgo === "none" ? "none" : targetPalette,
-		colorMetric: targetMetric,
-	});
-	const data = await getSofterWorldData(parsed);
+	const baseData = await getSofterWorldData({ comicId });
+	const data = { ...baseData };
+	if (selectedAlgo !== "none") {
+		data.imageUrl = await ditherComicImage(
+			baseData.imageUrl,
+			selectedAlgo as ColorDitheringMethod,
+			targetPalette,
+			targetMetric as ColorMetric,
+		);
+	}
+	const originalImageUrl = baseData.imageUrl;
 
 	if (preserveTextBoxes && selectedAlgo !== "none" && originalImageUrl) {
 		console.log(

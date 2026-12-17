@@ -23,28 +23,11 @@ export const paramsSchema = z.object({
 			"Dithering algorithm: floydSteinberg, atkinson, stucki, sierra, burkes, bayer, threshold, or none",
 		)
 		.meta({ title: "Dithering Algorithm" }),
-	palette: z
-		.enum([
-			"none",
-			"inky-7",
-			"spectra-6",
-			"pico-8",
-			"cga-mode1",
-			"gameboy-classic",
-			"c64",
-			"grayscale-4",
-			"monochrome",
-		])
-		.default("none")
-		.describe(
-			"Target palette: inky-7, spectra-6, pico-8, cga-mode1, gameboy-classic, c64, grayscale-4, monochrome, or none",
-		)
-		.meta({ title: "Target Palette" }),
 	colorMetric: z
-		.enum(["ciede2000", "euclidean_bt709", "cie94", "manhattan"])
-		.default("ciede2000")
+		.enum(["euclidean_bt709", "ciede2000", "cie94", "manhattan"])
+		.default("euclidean_bt709")
 		.describe(
-			"Color distance metric: ciede2000, euclidean_bt709, cie94, or manhattan",
+			"Color distance metric: euclidean_bt709, ciede2000, cie94, or manhattan",
 		)
 		.meta({ title: "Color Metric" }),
 });

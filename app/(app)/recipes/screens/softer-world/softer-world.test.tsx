@@ -26,22 +26,47 @@ describe("A Softer World recipe", () => {
 		const parsedParams = paramsSchema.parse({});
 		expect(parsedParams.comicId).toBe(0);
 		expect(parsedParams.ditherAlgorithm).toBe("none");
-		expect(parsedParams.palette).toBe("none");
-		expect(parsedParams.colorMetric).toBe("ciede2000");
+		expect(parsedParams.colorMetric).toBe("euclidean_bt709");
 
 		const customParams = paramsSchema.parse({
+			comicId: 100,
 			ditherAlgorithm: "atkinson",
-			palette: "inky-7",
-			colorMetric: "euclidean_bt709",
+			colorMetric: "ciede2000",
 		});
+		expect(customParams.comicId).toBe(100);
 		expect(customParams.ditherAlgorithm).toBe("atkinson");
-		expect(customParams.palette).toBe("inky-7");
-		expect(customParams.colorMetric).toBe("euclidean_bt709");
+		expect(customParams.colorMetric).toBe("ciede2000");
 
 		const parsedData = dataSchema.parse({});
 		expect(parsedData.comicId).toBe(1248);
 		expect(parsedData.imageUrl).toContain("https://");
 		expect(typeof parsedData.hoverText).toBe("string");
+	});
+
+	it("passes tunneled dither data attributes to img when configured in params", () => {
+		const testData = {
+			comicId: 42,
+			imageUrl: "https://www.asofterworld.com/clean/test.jpg",
+			hoverText: "Test",
+		};
+
+		const rendered = SofterWorld({
+			data: testData,
+			params: {
+				comicId: 42,
+				ditherAlgorithm: "atkinson",
+				colorMetric: "ciede2000",
+			},
+			width: 800,
+			height: 480,
+		});
+
+		const container = rendered.props.children;
+		const innerDiv = container.props.children[1];
+		const img = innerDiv.props.children;
+
+		expect(img.props["data-dither-algorithm"]).toBe("atkinson");
+		expect(img.props["data-color-metric"]).toBe("ciede2000");
 	});
 
 	it("renders component with provided data", () => {
