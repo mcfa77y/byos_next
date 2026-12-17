@@ -17,12 +17,13 @@ import {
 } from "../utils/color-dither";
 
 const args = process.argv.slice(2);
-const isMatrix =
-	args.includes("--matrix") || args.includes("--all") || args.length === 0;
 const noOpen = args.includes("--no-open");
-
 const preserveTextBoxes = !args.includes("--no-preserve-text");
 const filteredArgs = args.filter((a) => !a.startsWith("--"));
+const isMatrix =
+	args.includes("--matrix") ||
+	args.includes("--all") ||
+	filteredArgs.length === 0;
 const comicId =
 	filteredArgs[0] && !Number.isNaN(Number(filteredArgs[0]))
 		? Number(filteredArgs[0])
@@ -194,19 +195,75 @@ if (isMatrix) {
 		}),
 	);
 
+	if (preserveTextBoxes && originalImageUrl) {
+		console.log(
+			"[softer-world] Applying preserveTextBoxes to matrix results...",
+		);
+		await Promise.all(
+			results.map(async (item) => {
+				if (item.id !== "none") {
+					const preservedUrl = await applyTextBoxPreservation({
+						ditheredSrc: item.data.imageUrl,
+						originalSrc: originalImageUrl,
+						paletteId: targetPalette,
+					});
+					item.data = { ...item.data, imageUrl: preservedUrl };
+				}
+			}),
+		);
+	}
+
 	previewCardsHtml = `
   <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 max-w-7xl w-full">
     ${results
 			.map(
 				(item) => `
-      <div class="bg-white rounded-lg shadow-xl overflow-hidden border border-neutral-700 flex flex-col justify-between text-black p-4">
+      <div class="card-container bg-white rounded-lg shadow-xl overflow-hidden border border-neutral-700 flex flex-col justify-between text-black p-4" style="--reveal: 50%;">
         <div class="border-b border-black pb-2 mb-2 flex justify-between items-baseline">
           <span class="font-bold text-sm uppercase tracking-wider">${item.label}</span>
           <span class="text-xs text-neutral-500 font-mono">#${item.data.comicId}</span>
         </div>
-        <div class="flex-1 flex items-center justify-center p-2 min-h-[220px]">
-          <img src="${item.data.imageUrl}" alt="${item.label}" class="max-h-[240px] max-w-full object-contain shadow-sm" />
+        <div class="flex-1 flex items-center justify-center p-2 min-h-[220px] select-none">
+          <div class="relative inline-flex items-center justify-center max-h-[240px] max-w-full">
+            <img src="${item.data.imageUrl}" alt="${item.label}" class="max-h-[240px] max-w-full object-contain shadow-sm block" />
+            ${
+							item.id !== "none" && originalImageUrl
+								? `
+            <div class="overlay-original absolute inset-0 overflow-hidden flex items-center justify-center pointer-events-none">
+              <img src="${originalImageUrl}" alt="Original" class="max-h-[240px] max-w-full object-contain block" />
+            </div>
+            <div class="split-divider absolute top-0 bottom-0 pointer-events-none" style="left: var(--reveal, 0%);">
+              <div class="w-0.5 h-full bg-amber-500 shadow-[0_0_6px_rgba(245,158,11,0.9)]"></div>
+            </div>
+            `
+								: ""
+						}
+          </div>
         </div>
+        ${
+					item.id !== "none"
+						? `
+        <div class="px-2 py-1.5 bg-neutral-50 rounded border border-neutral-200 mb-2">
+          <div class="flex justify-between items-center text-[10px] font-mono text-neutral-500 mb-1">
+            <span>Dithered</span>
+            <span class="font-bold text-neutral-700 font-sans text-xs reveal-indicator">50%</span>
+            <span>Original</span>
+          </div>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            value="50"
+            class="card-slider w-full h-1.5 bg-neutral-200 rounded-lg appearance-none cursor-pointer accent-amber-500"
+          />
+        </div>
+        `
+						: `
+        <div class="px-2 py-2 bg-neutral-100/60 rounded border border-neutral-200/60 mb-2 text-center text-[11px] font-mono text-neutral-400">
+          Base Reference
+        </div>
+        `
+				}
         <div class="border-t border-neutral-200 pt-2 text-xs italic text-center text-neutral-700">
           &ldquo;${item.data.hoverText}&rdquo;
         </div>
@@ -247,19 +304,33 @@ if (isMatrix) {
 	}
 
 	previewCardsHtml = `
-  <div style="width: 800px; height: 480px;" class="bg-white rounded shadow-2xl overflow-hidden border border-neutral-700">
+  <div style="width: 800px; height: 480px;" class="card-container bg-white rounded shadow-2xl overflow-hidden border border-neutral-700" style="--reveal: 50%;">
     <div class="flex h-full w-full flex-col items-center justify-between bg-white p-4 text-black font-sans">
       <div class="flex w-full items-center justify-between border-b border-black pb-1 text-lg uppercase tracking-wider">
         <span class="font-bold">A Softer World (${selectedAlgo})</span>
         <span>#${data.comicId}</span>
       </div>
 
-      <div class="flex flex-1 items-center justify-center p-2">
-        <img
-          src="${data.imageUrl}"
-          alt="A Softer World #${data.comicId}"
-          class="max-h-[80%] max-w-full object-contain"
-        />
+      <div class="relative flex flex-1 items-center justify-center p-2 w-full h-full select-none overflow-hidden">
+        <div class="relative inline-flex items-center justify-center max-h-[80%] max-w-full">
+          <img
+            src="${data.imageUrl}"
+            alt="A Softer World #${data.comicId}"
+            class="max-h-full max-w-full object-contain block"
+          />
+          ${
+						selectedAlgo !== "none" && originalImageUrl
+							? `
+          <div class="overlay-original absolute inset-0 overflow-hidden flex items-center justify-center pointer-events-none">
+            <img src="${originalImageUrl}" alt="Original" class="max-h-full max-w-full object-contain block" />
+          </div>
+          <div class="split-divider absolute top-0 bottom-0 pointer-events-none" style="left: var(--reveal, 0%);">
+            <div class="w-0.5 h-full bg-amber-500 shadow-[0_0_6px_rgba(245,158,11,0.9)]"></div>
+          </div>
+          `
+							: ""
+					}
+        </div>
       </div>
 
       ${
@@ -278,13 +349,128 @@ const html = `<!DOCTYPE html>
   <meta charset="UTF-8">
   <title>A Softer World Dithering Comparison #${comicId}</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .mode-split .overlay-original {
+      clip-path: inset(0 calc(100% - var(--reveal, 0%)) 0 0);
+    }
+    .mode-split .split-divider {
+      display: block;
+    }
+    .mode-fade .overlay-original {
+      opacity: var(--reveal-opacity, 0);
+      clip-path: none;
+    }
+    .mode-fade .split-divider {
+      display: none !important;
+    }
+  </style>
 </head>
-<body class="bg-neutral-900 flex flex-col items-center min-h-screen p-8 text-neutral-200">
-  <header class="mb-6 text-center">
-    <h1 class="text-xl font-bold tracking-tight text-white mb-1">A Softer World &mdash; Dithering Comparison Matrix</h1>
-    <p class="text-xs font-mono text-neutral-400">Comic #${comicId} &bull; Target Palette: <span class="text-amber-400">${targetPalette}</span> &bull; Metric: <span class="text-amber-400">${targetMetric}</span></p>
+<body class="bg-neutral-900 flex flex-col items-center min-h-screen p-8 text-neutral-200 mode-split">
+  <header class="mb-6 text-center max-w-xl w-full flex flex-col items-center">
+    <h1 class="text-xl font-bold tracking-tight text-white mb-1">A Softer World &mdash; Dithering Comparison</h1>
+    <p class="text-xs font-mono text-neutral-400 mb-4">Comic #${comicId} &bull; Target Palette: <span class="text-amber-400">${targetPalette}</span> &bull; Metric: <span class="text-amber-400">${targetMetric}</span> &bull; Text Preservation: <span class="${preserveTextBoxes ? "text-emerald-400 font-semibold" : "text-neutral-500"}">${preserveTextBoxes ? "Enabled" : "Off"}</span></p>
+
+    <div class="bg-neutral-800 border border-neutral-700 rounded-lg p-3 w-full shadow-lg">
+      <div class="flex justify-between items-center text-xs text-neutral-300 font-mono mb-1.5">
+        <span class="flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span>Reveal Original Image:</span>
+        </span>
+        <span id="master-reveal-label" class="font-bold text-amber-400">50%</span>
+      </div>
+      <div class="flex items-center gap-3">
+        <span class="text-[11px] font-mono text-neutral-400">Dithered</span>
+        <input
+          id="master-slider"
+          type="range"
+          min="0"
+          max="100"
+          value="50"
+          class="flex-1 h-2 bg-neutral-700 rounded-lg appearance-none cursor-pointer accent-amber-400"
+        />
+        <span class="text-[11px] font-mono text-neutral-400">Original</span>
+      </div>
+      <div class="flex justify-between items-center mt-2 pt-2 border-t border-neutral-700/60 text-[11px] text-neutral-400">
+        <span>Reveal Style:</span>
+        <div class="flex items-center gap-3">
+          <label class="cursor-pointer flex items-center gap-1 text-neutral-300 hover:text-white">
+            <input type="radio" name="reveal-mode" value="split" checked class="accent-amber-400" />
+            <span>Split Wipe</span>
+          </label>
+          <label class="cursor-pointer flex items-center gap-1 text-neutral-300 hover:text-white">
+            <input type="radio" name="reveal-mode" value="fade" class="accent-amber-400" />
+            <span>Crossfade</span>
+          </label>
+        </div>
+      </div>
+      <div class="mt-2 text-center text-[10px] text-neutral-400 font-mono">
+        Hold <kbd class="px-1 py-0.5 bg-neutral-700 rounded text-neutral-200">Space</kbd> or hover cards to peek 100% original
+      </div>
+    </div>
   </header>
   ${previewCardsHtml}
+
+  <script>
+    const modeRadios = document.querySelectorAll('input[name="reveal-mode"]');
+    const masterSlider = document.getElementById('master-slider');
+    const masterLabel = document.getElementById('master-reveal-label');
+    const cardSliders = document.querySelectorAll('.card-slider');
+
+    function updateCard(card, val) {
+      card.style.setProperty('--reveal', val + '%');
+      card.style.setProperty('--reveal-opacity', (val / 100).toString());
+      const indicator = card.querySelector('.reveal-indicator');
+      if (indicator) indicator.textContent = val + '%';
+      const slider = card.querySelector('.card-slider');
+      if (slider && slider.value !== String(val)) slider.value = val;
+    }
+
+    if (masterSlider) {
+      masterSlider.addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        if (masterLabel) masterLabel.textContent = val + '%';
+        document.querySelectorAll('.card-container').forEach(card => updateCard(card, val));
+      });
+    }
+
+    cardSliders.forEach(slider => {
+      slider.addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        const card = e.target.closest('.card-container');
+        if (card) updateCard(card, val);
+      });
+    });
+
+    modeRadios.forEach(radio => {
+      radio.addEventListener('change', (e) => {
+        document.body.classList.remove('mode-split', 'mode-fade');
+        document.body.classList.add('mode-' + e.target.value);
+      });
+    });
+
+    // Spacebar hold to peek 100% original
+    let isPeeking = false;
+    let prePeekVal = masterSlider ? Number(masterSlider.value) : 50;
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && !isPeeking && e.target.tagName !== 'INPUT') {
+        e.preventDefault();
+        isPeeking = true;
+        prePeekVal = masterSlider ? Number(masterSlider.value) : 50;
+        document.querySelectorAll('.card-container').forEach(card => updateCard(card, 100));
+        if (masterLabel) masterLabel.textContent = '100% (Peeking Original)';
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space' && isPeeking) {
+        e.preventDefault();
+        isPeeking = false;
+        document.querySelectorAll('.card-container').forEach(card => updateCard(card, prePeekVal));
+        if (masterLabel) masterLabel.textContent = prePeekVal + '%';
+      }
+    });
+  </script>
 </body>
 </html>
 `;
