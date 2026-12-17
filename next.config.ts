@@ -33,6 +33,7 @@ const nextConfig: NextConfig = {
 	skipTrailingSlashRedirect: true,
 	cacheComponents: true,
 	output: "standalone",
+	allowedDevOrigins: ["byos.princess-donut.com"],
 	// Mark native modules as external for server components
 	serverExternalPackages,
 	...(browserTracingIncludes.length > 0 && {
@@ -48,12 +49,15 @@ const nextConfig: NextConfig = {
 			{ protocol: "https", hostname: "trmnl.com" },
 			{ protocol: "https", hostname: "usetrmnl.com" },
 			{ protocol: "https", hostname: "trmnl.s3.us-east-2.amazonaws.com" },
-			{ protocol: "https", hostname: "trmnl-public.s3.us-east-2.amazonaws.com" },
+			{
+				protocol: "https",
+				hostname: "trmnl-public.s3.us-east-2.amazonaws.com",
+			},
 		],
 	},
 	turbopack: {},
-	webpack: (config, { isServer }) => {
-		if (!isServer) {
+	webpack: (config, { isServer, nextRuntime }) => {
+		if (!isServer || nextRuntime === "edge") {
 			config.resolve.fallback = {
 				...config.resolve.fallback,
 				fs: false,
