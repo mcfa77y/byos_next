@@ -1,14 +1,22 @@
 import { exec } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import sharp from "sharp";
 import { getSofterWorldData } from "../app/(app)/recipes/screens/softer-world/getData";
 import { paramsSchema } from "../app/(app)/recipes/screens/softer-world/schema";
+import {
+	compositePreservedTextBoxes,
+	detectTextBoxes,
+} from "../lib/render/image-text-mask";
+import type { RGB } from "../lib/trmnl/palette-colors";
+import { PRESET_PALETTES } from "../utils/color-dither";
 
 const args = process.argv.slice(2);
 const isMatrix =
 	args.includes("--matrix") || args.includes("--all") || args.length === 0;
 const noOpen = args.includes("--no-open");
 
+const preserveTextBoxes = !args.includes("--no-preserve-text");
 const filteredArgs = args.filter((a) => !a.startsWith("--"));
 const comicId =
 	filteredArgs[0] && !Number.isNaN(Number(filteredArgs[0]))
@@ -16,6 +24,86 @@ const comicId =
 		: 1248;
 const targetPalette = filteredArgs[2] || "inky-7";
 const targetMetric = filteredArgs[3] || "ciede2000";
+
+function resolveRgbPalette(paletteId: string): RGB[] {
+	if (paletteId === "monochrome") {
+		return [
+			{ r: 0, g: 0, b: 0 },
+			{ r: 255, g: 255, b: 255 },
+		];
+	}
+	if (paletteId === "grayscale-4") {
+		return [
+			{ r: 0, g: 0, b: 0 },
+			{ r: 85, g: 85, b: 85 },
+			{ r: 170, g: 170, b: 170 },
+			{ r: 255, g: 255, b: 255 },
+		];
+	}
+	const preset =
+		PRESET_PALETTES.find((p) => p.id === paletteId) ?? PRESET_PALETTES[0];
+	return preset.colors.map(([r, g, b]) => ({ r, g, b }));
+}
+
+async function loadBufferFromSrc(src: string): Promise<Buffer> {
+	if (src.startsWith("data:")) {
+		const match = /^data:([^;,]+)?(;base64)?,(.*)$/.exec(src);
+		if (match) {
+			return match[2]
+				? Buffer.from(match[3], "base64")
+				: Buffer.from(decodeURIComponent(match[3]));
+		}
+	}
+	const res = await fetch(src);
+	return Buffer.from(await res.arrayBuffer());
+}
+
+async function applyTextBoxPreservation({
+	ditheredSrc,
+	originalSrc,
+	paletteId,
+}: {
+	ditheredSrc: string;
+	originalSrc: string;
+	paletteId: string;
+}): Promise<string> {
+	try {
+		const [origBuf, ditherBuf] = await Promise.all([
+			loadBufferFromSrc(originalSrc),
+			loadBufferFromSrc(ditheredSrc),
+		]);
+
+		const { data: rawOrig, info } = await sharp(origBuf)
+			.removeAlpha()
+			.raw()
+			.toBuffer({ resolveWithObject: true });
+
+		const boxes = detectTextBoxes(rawOrig, info.width, info.height);
+		if (boxes.length === 0) return ditheredSrc;
+
+		const rawDithered = await sharp(ditherBuf).removeAlpha().raw().toBuffer();
+		const paletteColors = resolveRgbPalette(paletteId);
+
+		const composited = compositePreservedTextBoxes({
+			ditheredData: rawDithered,
+			originalData: rawOrig,
+			width: info.width,
+			boxes,
+			paletteColors,
+		});
+
+		const pngBuffer = await sharp(composited, {
+			raw: { width: info.width, height: info.height, channels: 3 },
+		})
+			.png()
+			.toBuffer();
+
+		return `data:image/png;base64,${pngBuffer.toString("base64")}`;
+	} catch (err) {
+		console.warn("[softer-world] Failed to apply preserveTextBoxes:", err);
+		return ditheredSrc;
+	}
+}
 
 const ALGORITHMS = [
 	{ id: "none", label: "Original (No Dither)" },
@@ -83,6 +171,18 @@ if (isMatrix) {
 		colorMetric: targetMetric,
 	});
 	const data = await getSofterWorldData(parsed);
+
+	if (preserveTextBoxes && selectedAlgo !== "none" && originalImageUrl) {
+		console.log(
+			`[softer-world] Applying preserveTextBoxes to ${selectedAlgo} preview...`,
+		);
+		const preservedUrl = await applyTextBoxPreservation({
+			ditheredSrc: data.imageUrl,
+			originalSrc: originalImageUrl,
+			paletteId: targetPalette,
+		});
+		data.imageUrl = preservedUrl;
+	}
 
 	previewCardsHtml = `
   <div style="width: 800px; height: 480px;" class="bg-white rounded shadow-2xl overflow-hidden border border-neutral-700">
