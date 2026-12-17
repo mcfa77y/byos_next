@@ -6,9 +6,20 @@ services:
     image: byos-next:dev
     stdin_open: true
     tty: true
-    command: sh -c "pnpm generate:sql && pnpm generate:recipes && pnpm exec next dev --webpack --hostname 0.0.0.0 --port 3000"
+    command: sh -c "pnpm generate:sql && pnpm generate:recipes && exec pnpm exec next dev --webpack --hostname 0.0.0.0 --port 3000"
     environment:
       - NODE_ENV=development
+      - NODE_OPTIONS=--max-old-space-size=3584
+    deploy:
+      resources:
+        limits:
+          memory: 6G
+    healthcheck:
+      test: ["CMD-SHELL", "NODE_OPTIONS='--max-old-space-size=64' node -e \"require('http').get('http://127.0.0.1:3000/api/ips', (r) => process.exit(r.statusCode === 200 ? 0 : 1))\""]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
     volumes:
       - ./package.json:/app/package.json:ro
       - ./next.config.ts:/app/next.config.ts
