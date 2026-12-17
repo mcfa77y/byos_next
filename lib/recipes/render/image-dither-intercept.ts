@@ -95,7 +95,10 @@ async function prepareSrc({
 }): Promise<string> {
 	if (policy.mode === "off" || isSkippableImageSrc(src)) return src;
 
-	const key = `${src}|${width ?? ""}|${height ?? ""}|${fit ?? ""}|${filter ?? ""}`;
+	const ditherMode = policy.ditherAlgorithm ?? "floyd-steinberg";
+	const preserveTextBoxes = policy.preserveTextBoxes ?? false;
+
+	const key = `${src}|${width ?? ""}|${height ?? ""}|${fit ?? ""}|${filter ?? ""}|${ditherMode}|${preserveTextBoxes}`;
 	const cached = cache.get(key);
 	if (cached) return cached;
 
@@ -106,7 +109,8 @@ async function prepareSrc({
 		height,
 		fit,
 		filter,
-		dither: "floyd-steinberg",
+		dither: ditherMode,
+		preserveTextBoxes,
 	})
 		.then((image) => image.dataUrl)
 		.catch((error) => {

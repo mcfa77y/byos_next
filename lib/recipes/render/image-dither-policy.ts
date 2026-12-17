@@ -1,3 +1,4 @@
+import type { PaletteReductionMode } from "@/lib/render/palette-reduction";
 import type { DeviceProfile } from "@/lib/trmnl/device-profile";
 import {
 	deviceRenderTargetNeedsReduction,
@@ -9,7 +10,12 @@ export type ImageDitherPolicy =
 	| { mode: "off" }
 	// Palette targets use Floyd-Steinberg; low channel-depth targets use local
 	// channel snapping inside prepareImageForDevice.
-	| { mode: "floyd-steinberg"; profile: DeviceProfile };
+	| {
+			mode: "floyd-steinberg";
+			profile: DeviceProfile;
+			preserveTextBoxes?: boolean;
+			ditherAlgorithm?: PaletteReductionMode;
+	  };
 
 export const IMAGE_DITHER_OFF: ImageDitherPolicy = { mode: "off" };
 
@@ -37,5 +43,7 @@ export function resolveImageDitherPolicy({
 
 	return hasDeviceImagePreparationTarget(profile)
 		? { mode: "floyd-steinberg", profile }
+					renderSettings?.imageDither === "snap" ? "snap" : "floyd-steinberg",
+			}
 		: IMAGE_DITHER_OFF;
 }

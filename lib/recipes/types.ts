@@ -14,7 +14,12 @@ export type RecipeRenderSettings = {
 	 * Image preparation is enabled by default for reducible device palettes.
 	 * Set to false to opt out, or use "floyd-steinberg" for explicitness.
 	 */
-	imageDither?: false | "floyd-steinberg";
+	imageDither?: false | "floyd-steinberg" | "snap";
+	/**
+	 * Protects high-contrast white text label boxes (such as webcomic captions)
+	 * by snapping text boxes without error diffusion over dithered background.
+	 */
+	preserveTextBoxes?: boolean;
 	[key: string]: boolean | string | number | undefined;
 };
 
