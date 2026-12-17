@@ -1,5 +1,9 @@
 import sharp from "sharp";
 import {
+	compositePreservedTextBoxes,
+	detectTextBoxes,
+} from "@/lib/render/image-text-mask";
+import {
 	clampByte,
 	floydSteinbergQuantize,
 	quantizeValue,
@@ -125,16 +129,34 @@ export async function reducePngToPalette(
 	png: Buffer,
 	paletteColors: RGB[],
 	mode: PaletteReductionMode,
+	preserveTextBoxes = false,
 ): Promise<Buffer> {
 	const source = await sharp(png)
 		.removeAlpha()
 		.raw()
 		.toBuffer({ resolveWithObject: true });
 	const { width, height } = source.info;
-	const output =
+	let output =
 		mode === "floyd-steinberg"
 			? floydSteinbergRgbToPalette(source.data, width, height, paletteColors)
 			: snapRgbToPalette(source.data, paletteColors);
+
+	if (preserveTextBoxes) {
+		try {
+			const boxes = detectTextBoxes(source.data, width, height);
+			if (boxes.length > 0) {
+				output = compositePreservedTextBoxes({
+					ditheredData: output,
+					originalData: source.data,
+					width,
+					boxes,
+					paletteColors,
+				});
+			}
+		} catch {
+			// Fallback: circuit breaker on detection failure keeps standard dithered output
+		}
+	}
 
 	return sharp(output, { raw: { width, height, channels: 3 } })
 		.png()

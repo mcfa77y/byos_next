@@ -1,5 +1,6 @@
 import sharp from "sharp";
 import {
+	type PaletteReductionMode,
 	quantizePngChannels,
 	reducePngToPalette,
 } from "@/lib/render/palette-reduction";
@@ -16,9 +17,10 @@ export type PrepareImageForDeviceInput = {
 	profile: DeviceProfile;
 	width?: number;
 	height?: number;
-	dither?: "floyd-steinberg";
+	dither?: PaletteReductionMode;
 	fit?: ImageFitMode;
 	filter?: string;
+	preserveTextBoxes?: boolean;
 };
 
 export type PreparedDeviceImage = {
@@ -143,6 +145,7 @@ export async function prepareImageForDevice({
 	dither = "floyd-steinberg",
 	fit,
 	filter,
+	preserveTextBoxes = false,
 }: PrepareImageForDeviceInput): Promise<PreparedDeviceImage> {
 	const source = await loadImageSource(src);
 	const normalized = await normalizeImageToPng({
@@ -158,7 +161,12 @@ export async function prepareImageForDevice({
 	if (!deviceRenderTargetNeedsReduction(target)) {
 		buffer = normalized;
 	} else if (target.targetPalette) {
-		buffer = await reducePngToPalette(normalized, target.targetPalette, dither);
+		buffer = await reducePngToPalette(
+			normalized,
+			target.targetPalette,
+			dither,
+			preserveTextBoxes,
+		);
 	} else if (
 		typeof target.channelBitDepth === "number" &&
 		target.channelBitDepth < 8
