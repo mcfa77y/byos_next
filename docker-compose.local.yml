@@ -4,7 +4,7 @@ services:
     container_name: byos_next_app
     restart: unless-stopped
     entrypoint: ["socat"]
-    command: ["tcp-listen:3000,fork,reuseaddr", "tcp:host.docker.internal:3316"]
+    command: ["tcp-listen:3000,fork,reuseaddr", "tcp:host.docker.internal:3000"]
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:
