@@ -2,6 +2,11 @@ import { exec } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
+import {
+	getSofterWorldCachePath,
+	readFromDiskCache,
+	writeToDiskCache,
+} from "../app/(app)/recipes/screens/softer-world/disk-cache";
 import { getSofterWorldData } from "../app/(app)/recipes/screens/softer-world/getData";
 import {
 	compositePreservedTextBoxes,
@@ -19,6 +24,7 @@ import {
 const args = process.argv.slice(2);
 const noOpen = args.includes("--no-open");
 const preserveTextBoxes = !args.includes("--no-preserve-text");
+const noCache = args.includes("--no-cache") || args.includes("--force");
 const filteredArgs = args.filter((a) => !a.startsWith("--"));
 const isMatrix =
 	args.includes("--matrix") ||
@@ -51,7 +57,7 @@ function resolveRgbPalette(paletteId: string): RGB[] {
 	return preset.colors.map(([r, g, b]) => ({ r, g, b }));
 }
 
-async function loadBufferFromSrc(src: string): Promise<Buffer> {
+async function loadBufferFromSrc(src: string, comicIdForCache?: number): Promise<Buffer> {
 	if (src.startsWith("data:")) {
 		const match = /^data:([^;,]+)?(;base64)?,(.*)$/.exec(src);
 		if (match) {
@@ -60,6 +66,23 @@ async function loadBufferFromSrc(src: string): Promise<Buffer> {
 				: Buffer.from(decodeURIComponent(match[3]));
 		}
 	}
+
+	if (comicIdForCache && !noCache) {
+		const rawCachePath = getSofterWorldCachePath({
+			comicId: comicIdForCache,
+			prefix: "raw-comic",
+			ext: "jpg",
+		});
+		const cached = await readFromDiskCache(rawCachePath);
+		if (cached) {
+			return cached;
+		}
+		const res = await fetch(src);
+		const buf = Buffer.from(await res.arrayBuffer());
+		await writeToDiskCache(rawCachePath, buf);
+		return buf;
+	}
+
 	const res = await fetch(src);
 	return Buffer.from(await res.arrayBuffer());
 }
@@ -69,8 +92,23 @@ async function ditherComicImage(
 	method: ColorDitheringMethod,
 	paletteId: string,
 	colorMetric: ColorMetric,
+	comicIdForCache?: number,
 ): Promise<string> {
-	const buf = await loadBufferFromSrc(src);
+	if (comicIdForCache && !noCache) {
+		const cachePath = getSofterWorldCachePath({
+			comicId: comicIdForCache,
+			algorithm: method,
+			palette: paletteId,
+			metric: colorMetric,
+			preserveTextBoxes: false,
+		});
+		const cached = await readFromDiskCache(cachePath);
+		if (cached) {
+			return `data:image/png;base64,${cached.toString("base64")}`;
+		}
+	}
+
+	const buf = await loadBufferFromSrc(src, comicIdForCache);
 	const { data: rawData, info } = await sharp(buf)
 		.ensureAlpha()
 		.raw()
@@ -109,6 +147,17 @@ async function ditherComicImage(
 		.png()
 		.toBuffer();
 
+	if (comicIdForCache) {
+		const cachePath = getSofterWorldCachePath({
+			comicId: comicIdForCache,
+			algorithm: method,
+			palette: paletteId,
+			metric: colorMetric,
+			preserveTextBoxes: false,
+		});
+		await writeToDiskCache(cachePath, pngBuffer);
+	}
+
 	return `data:image/png;base64,${pngBuffer.toString("base64")}`;
 }
 
@@ -116,14 +165,34 @@ async function applyTextBoxPreservation({
 	ditheredSrc,
 	originalSrc,
 	paletteId,
+	comicIdForCache,
+	method,
+	colorMetric,
 }: {
 	ditheredSrc: string;
 	originalSrc: string;
 	paletteId: string;
+	comicIdForCache?: number;
+	method?: string;
+	colorMetric?: string;
 }): Promise<string> {
+	if (comicIdForCache && method && !noCache) {
+		const cachePath = getSofterWorldCachePath({
+			comicId: comicIdForCache,
+			algorithm: method,
+			palette: paletteId,
+			metric: colorMetric,
+			preserveTextBoxes: true,
+		});
+		const cached = await readFromDiskCache(cachePath);
+		if (cached) {
+			return `data:image/png;base64,${cached.toString("base64")}`;
+		}
+	}
+
 	try {
 		const [origBuf, ditherBuf] = await Promise.all([
-			loadBufferFromSrc(originalSrc),
+			loadBufferFromSrc(originalSrc, comicIdForCache),
 			loadBufferFromSrc(ditheredSrc),
 		]);
 
@@ -151,6 +220,17 @@ async function applyTextBoxPreservation({
 		})
 			.png()
 			.toBuffer();
+
+		if (comicIdForCache && method) {
+			const cachePath = getSofterWorldCachePath({
+				comicId: comicIdForCache,
+				algorithm: method,
+				palette: paletteId,
+				metric: colorMetric,
+				preserveTextBoxes: true,
+			});
+			await writeToDiskCache(cachePath, pngBuffer);
+		}
 
 		return `data:image/png;base64,${pngBuffer.toString("base64")}`;
 	} catch (err) {
@@ -190,6 +270,7 @@ if (isMatrix) {
 				algo.id as ColorDitheringMethod,
 				targetPalette,
 				targetMetric as ColorMetric,
+				comicId,
 			);
 			return { ...algo, data: { ...baseData, imageUrl: ditheredUrl } };
 		}),
@@ -206,6 +287,9 @@ if (isMatrix) {
 						ditheredSrc: item.data.imageUrl,
 						originalSrc: originalImageUrl,
 						paletteId: targetPalette,
+						comicIdForCache: comicId,
+						method: item.id,
+						colorMetric: targetMetric,
 					});
 					item.data = { ...item.data, imageUrl: preservedUrl };
 				}
@@ -287,6 +371,7 @@ if (isMatrix) {
 			selectedAlgo as ColorDitheringMethod,
 			targetPalette,
 			targetMetric as ColorMetric,
+			comicId,
 		);
 	}
 	const originalImageUrl = baseData.imageUrl;
@@ -299,6 +384,9 @@ if (isMatrix) {
 			ditheredSrc: data.imageUrl,
 			originalSrc: originalImageUrl,
 			paletteId: targetPalette,
+			comicIdForCache: comicId,
+			method: selectedAlgo,
+			colorMetric: targetMetric,
 		});
 		data.imageUrl = preservedUrl;
 	}

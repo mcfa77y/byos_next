@@ -1,6 +1,11 @@
 import type { Page } from "puppeteer-core";
 import React from "react";
 import {
+	getSofterWorldCachePath,
+	readFromDiskCache,
+	writeToDiskCache,
+} from "@/app/(app)/recipes/screens/softer-world/disk-cache";
+import {
 	type ImageFitMode,
 	prepareImageForDevice,
 } from "@/lib/render/device-image-prep";
@@ -111,22 +116,38 @@ async function prepareSrc({
 	const cached = cache.get(key);
 	if (cached) return cached;
 
-	const prepared = prepareImageForDevice({
-		src,
-		profile: policy.profile,
-		width,
-		height,
-		fit,
-		filter,
-		dither: ditherMode,
-		colorMetric,
-		preserveTextBoxes,
-	})
-		.then((image) => image.dataUrl)
-		.catch((error) => {
-			logger.warn(`Failed to prepare image for device: ${src}`, error);
-			return src;
+	const diskPath = getSofterWorldCachePath({
+		key: `${policy.profile.model.name}|${policy.profile.palette?.id ?? ""}|${key}`,
+		prefix: src.includes("asofterworld.com")
+			? "softer-world-recipe"
+			: "recipe-img",
+	});
+
+	const prepared = (async () => {
+		const cachedBuffer = await readFromDiskCache(diskPath);
+		if (cachedBuffer) {
+			return `data:image/png;base64,${cachedBuffer.toString("base64")}`;
+		}
+
+		const image = await prepareImageForDevice({
+			src,
+			profile: policy.profile,
+			width,
+			height,
+			fit,
+			filter,
+			dither: ditherMode,
+			colorMetric,
+			preserveTextBoxes,
 		});
+
+		await writeToDiskCache(diskPath, image.buffer);
+		return image.dataUrl;
+	})().catch((error) => {
+		logger.warn(`Failed to prepare image for device: ${src}`, error);
+		return src;
+	});
+
 	cache.set(key, prepared);
 	return prepared;
 }

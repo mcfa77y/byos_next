@@ -68,3 +68,6 @@ data/trmnl/models.local.json
 
 # Recipe previews
 preview-*.html
+
+# Cache
+.cache/
