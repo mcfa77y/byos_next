@@ -12,6 +12,21 @@ const BYOS_MONO_USER_ID = "byos_mono_user";
 const FIRST_ADMIN_LOCK_NAMESPACE = 20260623;
 const FIRST_ADMIN_LOCK_KEY = 1;
 
+const TRUSTED_DEV_HOSTS = [
+	"localhost:*",
+	"localhost",
+	"127.0.0.1:*",
+	"127.0.0.1",
+	"192.168.*:*",
+	"10.*:*",
+	"172.16.*:*",
+	"172.17.*:*",
+	"172.18.*:*",
+	"172.19.*:*",
+	"172.2*.*:*",
+	"172.3*.*:*",
+];
+
 export const DEFAULT_TRUSTED_ORIGIN_PATTERNS = [
 	"localhost:*",
 	"127.0.0.1:*",
@@ -23,24 +38,10 @@ export const DEFAULT_TRUSTED_ORIGIN_PATTERNS = [
 	"172.19.*:*",
 	"172.2*.*:*",
 	"172.3*.*:*",
-	"http://localhost:*",
-	"https://localhost:*",
-	"http://localhost",
-	"https://localhost",
-	"http://127.0.0.1:*",
-	"https://127.0.0.1:*",
-	"http://127.0.0.1",
-	"https://127.0.0.1",
-	"http://192.168.*:*",
-	"https://192.168.*:*",
-	"http://10.*:*",
-	"https://10.*:*",
-	"http://172.16.*:*",
-	"http://172.17.*:*",
-	"http://172.18.*:*",
-	"http://172.19.*:*",
-	"http://172.2*.*:*",
-	"http://172.3*.*:*",
+	...TRUSTED_DEV_HOSTS.flatMap((host) => [
+		`http://${host}`, // NOSONAR typescript:S5332
+		`https://${host}`,
+	]),
 ];
 
 export function getTrustedOrigins(

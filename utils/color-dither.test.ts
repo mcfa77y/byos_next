@@ -3,16 +3,19 @@
 import {
 	ALL_DITHERING_METHODS,
 	calculateQualityScores,
+	deltaE,
 	encode24BitBmp,
 	extractPaletteFromImage,
 	findNearestColor,
 	generateAllDitheredVariations,
 	hexToRgb,
+	mapColorMetricToIq,
 	PRESET_PALETTES,
 	processColorDithering,
 	type RGBColor,
 	rankDitheringAlgorithms,
 	rgbToHex,
+	rgbToLab,
 } from "./color-dither";
 
 describe("color-dither utilities (image-q powered)", () => {
@@ -379,5 +382,21 @@ describe("color-dither utilities (image-q powered)", () => {
 		expect(Buffer.from(bayerZero).equals(Buffer.from(thresholdResult))).toBe(
 			true,
 		);
+	});
+
+	it("converts RGB to Lab and computes deltaE", () => {
+		const blackLab = rgbToLab(0, 0, 0);
+		const whiteLab = rgbToLab(255, 255, 255);
+		expect(blackLab[0]).toBeCloseTo(0, 1);
+		expect(whiteLab[0]).toBeCloseTo(100, 1);
+		expect(deltaE(blackLab, whiteLab)).toBeGreaterThan(0);
+		expect(deltaE(blackLab, blackLab)).toBe(0);
+	});
+
+	it("maps color metrics to iq distance identifiers", () => {
+		expect(mapColorMetricToIq("cie94")).toBe("cie94-graphic-arts");
+		expect(mapColorMetricToIq("manhattan")).toBe("manhattan");
+		expect(mapColorMetricToIq("euclidean_bt709")).toBe("euclidean-bt709");
+		expect(mapColorMetricToIq("ciede2000")).toBe("ciede2000");
 	});
 });

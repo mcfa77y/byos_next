@@ -44,6 +44,13 @@ describe("getTrustedOrigins", () => {
 		expect(origins).toContain("https://my-byos.local:8080");
 		expect(origins).toContain("my-byos.local:8080");
 	});
+
+	it("handles request with no host headers gracefully", () => {
+		const request = new Request("http://localhost:3000/api/auth");
+		request.headers.delete("host");
+		const origins = getTrustedOrigins([], request);
+		expect(origins.length).toBeGreaterThan(0);
+	});
 });
 
 describe("getAuthErrorMessage", () => {
