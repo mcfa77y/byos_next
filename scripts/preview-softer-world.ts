@@ -325,8 +325,13 @@ if (isMatrix) {
           </div>
         </div>
         ${
-					item.id !== "none"
+					item.id === "none"
 						? `
+        <div class="px-2 py-2 bg-neutral-100/60 rounded border border-neutral-200/60 mb-2 text-center text-[11px] font-mono text-neutral-400">
+          Base Reference
+        </div>
+        `
+						: `
         <div class="px-2 py-1.5 bg-neutral-50 rounded border border-neutral-200 mb-2">
           <div class="flex justify-between items-center text-[10px] font-mono text-neutral-500 mb-1">
             <span>Dithered</span>
@@ -340,11 +345,6 @@ if (isMatrix) {
             value="50"
             class="card-slider w-full h-1.5 bg-neutral-200 rounded-lg appearance-none cursor-pointer accent-amber-500"
           />
-        </div>
-        `
-						: `
-        <div class="px-2 py-2 bg-neutral-100/60 rounded border border-neutral-200/60 mb-2 text-center text-[11px] font-mono text-neutral-400">
-          Base Reference
         </div>
         `
 				}

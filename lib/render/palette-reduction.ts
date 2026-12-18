@@ -110,6 +110,12 @@ export function snapRgbToPalette(
 	return output;
 }
 
+function resolveDitherMethod(mode: PaletteReductionMode): ColorDitheringMethod {
+	if (mode === "snap") return "threshold";
+	if (mode === "floyd-steinberg") return "floydSteinberg";
+	return mode as ColorDitheringMethod;
+}
+
 export async function reducePngToPalette(
 	png: Buffer,
 	paletteColors: RGB[],
@@ -125,12 +131,7 @@ export async function reducePngToPalette(
 	let output: Uint8Array;
 
 	try {
-		const method: ColorDitheringMethod =
-			mode === "snap"
-				? "threshold"
-				: mode === "floyd-steinberg"
-					? "floydSteinberg"
-					: (mode as ColorDitheringMethod);
+		const method: ColorDitheringMethod = resolveDitherMethod(mode);
 
 		const totalPixels = width * height;
 		const rgbaSource = new Uint8Array(totalPixels * 4);

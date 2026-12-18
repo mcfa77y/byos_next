@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
+import type { BoundingBox } from "@/lib/render/image-text-mask";
 import { cn } from "@/lib/utils";
 import {
 	type AlgorithmScore,
@@ -62,6 +63,27 @@ function formatRankPrefix(idx: number): string {
 	if (idx === 1) return "🥈 ";
 	if (idx === 2) return "🥉 ";
 	return `${idx + 1}. `;
+}
+
+function drawHighlightBoxes(
+	ctx: CanvasRenderingContext2D,
+	boxes: BoundingBox[],
+): void {
+	ctx.save();
+	ctx.lineWidth = 2;
+	ctx.strokeStyle = "rgba(239, 68, 68, 0.9)";
+	ctx.fillStyle = "rgba(239, 68, 68, 0.15)";
+	for (const box of boxes) {
+		ctx.strokeRect(box.x, box.y, box.width, box.height);
+		ctx.fillRect(box.x, box.y, box.width, box.height);
+	}
+	ctx.restore();
+}
+
+function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
+	const { promise, resolve } = Promise.withResolvers<Blob | null>();
+	canvas.toBlob(resolve, "image/png");
+	return promise;
 }
 
 function renderCardBadge(item: DitheredComparisonItem) {
@@ -456,6 +478,190 @@ function ComparisonGalleryView({
 	);
 }
 
+function PreservationStatus({
+	isCompositing,
+	compositeError,
+	detectedBoxesCount,
+	onRetry,
+}: Readonly<{
+	isCompositing: boolean;
+	compositeError: string | null;
+	detectedBoxesCount: number;
+	onRetry: () => void;
+}>) {
+	if (isCompositing) {
+		return (
+			<span className="flex items-center gap-1 text-primary">
+				<Loader2 className="h-3 w-3 animate-spin" />
+				Detecting text...
+			</span>
+		);
+	}
+	if (compositeError) {
+		return (
+			<span className="flex items-center gap-1 text-destructive">
+				Failed
+				<Button
+					type="button"
+					variant="ghost"
+					size="sm"
+					onClick={onRetry}
+					className="h-4 px-1 text-[10px]"
+				>
+					Retry
+				</Button>
+			</span>
+		);
+	}
+	if (detectedBoxesCount > 0) {
+		return (
+			<span className="font-medium text-emerald-600 dark:text-emerald-400">
+				{detectedBoxesCount} box{detectedBoxesCount === 1 ? "" : "es"} preserved
+			</span>
+		);
+	}
+	return <span className="text-muted-foreground">None detected</span>;
+}
+
+async function executePreserveTextBoxes({
+	canvas,
+	adjusted,
+	width,
+	height,
+	activeColors,
+	highlightBoxes,
+	onSuccess,
+	onError,
+}: {
+	canvas: HTMLCanvasElement;
+	adjusted: ImageData;
+	width: number;
+	height: number;
+	activeColors: RGBColor[];
+	highlightBoxes: boolean;
+	onSuccess: (
+		boxes: BoundingBox[],
+		compData: ImageData,
+		score: QualityScores,
+	) => void;
+	onError: (err: unknown) => void;
+}) {
+	try {
+		const origCanvas = document.createElement("canvas");
+		origCanvas.width = width;
+		origCanvas.height = height;
+		const origCtx = origCanvas.getContext("2d");
+		if (!origCtx) return;
+		origCtx.putImageData(adjusted, 0, 0);
+
+		const [origBlob, dithBlob] = await Promise.all([
+			canvasToPngBlob(origCanvas),
+			canvasToPngBlob(canvas),
+		]);
+		if (!origBlob || !dithBlob) return;
+
+		const formData = new FormData();
+		formData.append("original", origBlob, "original.png");
+		formData.append("dithered", dithBlob, "dithered.png");
+		formData.append("palette", JSON.stringify(activeColors));
+
+		const res = await fetch("/api/tools/composite-text", {
+			method: "POST",
+			body: formData,
+		});
+		if (!res.ok) throw new Error(`Server status ${res.status}`);
+
+		const data = await res.json();
+		const boxes: BoundingBox[] = data.boxes ?? [];
+
+		if (data.composited) {
+			const compImg = new Image();
+			compImg.onload = () => {
+				const currentCtx = canvas.getContext("2d");
+				if (!currentCtx) return;
+				currentCtx.drawImage(compImg, 0, 0);
+				const compData = currentCtx.getImageData(0, 0, width, height);
+				const compScore = calculateQualityScores(
+					adjusted.data,
+					compData.data,
+					width,
+					height,
+				);
+				if (highlightBoxes && boxes.length > 0) {
+					drawHighlightBoxes(currentCtx, boxes);
+				}
+				onSuccess(boxes, compData, compScore);
+			};
+			compImg.src = data.composited;
+		}
+	} catch (err) {
+		onError(err);
+	}
+}
+
+async function fetchBatchComparisonCards({
+	adjusted,
+	width,
+	height,
+	activeColors,
+	colorMetric,
+	diffusionStrength,
+	bayerSize,
+	serpentine,
+}: {
+	adjusted: ImageData;
+	width: number;
+	height: number;
+	activeColors: RGBColor[];
+	colorMetric: ColorMetric;
+	diffusionStrength: number;
+	bayerSize: 2 | 4 | 8;
+	serpentine: boolean;
+}): Promise<{
+	items: Array<DitheredComparisonItem & { dataUrl: string }>;
+	boxes: BoundingBox[];
+} | null> {
+	try {
+		const tempCanvas = document.createElement("canvas");
+		tempCanvas.width = width;
+		tempCanvas.height = height;
+		const tempCtx = tempCanvas.getContext("2d");
+		if (!tempCtx) return null;
+		tempCtx.putImageData(adjusted, 0, 0);
+		const blob = await canvasToPngBlob(tempCanvas);
+		if (!blob) return null;
+
+		const formData = new FormData();
+		formData.append("original", blob, "original.png");
+		formData.append("palette", JSON.stringify(activeColors));
+		formData.append("batch", "true");
+		formData.append("colorMetric", colorMetric);
+		formData.append("diffusionStrength", String(diffusionStrength / 100));
+		formData.append("bayerPatternSize", String(bayerSize));
+		formData.append("serpentine", String(serpentine));
+
+		const response = await fetch("/api/tools/composite-text", {
+			method: "POST",
+			body: formData,
+		});
+
+		if (!response.ok) return null;
+		const data = await response.json();
+		if (Array.isArray(data.items)) {
+			return {
+				items: data.items,
+				boxes: Array.isArray(data.boxes) ? data.boxes : [],
+			};
+		}
+	} catch (err) {
+		console.warn(
+			"[color-image-ditherer] Server batch compositing failed, falling back to local:",
+			err,
+		);
+	}
+	return null;
+}
+
 async function copyCanvasAsBase64(
 	canvas: HTMLCanvasElement | null,
 	onSuccess: () => void,
@@ -502,6 +708,14 @@ export default function ColorImageDitherer() {
 	>([]);
 	const [isGeneratingComparison, setIsGeneratingComparison] =
 		useState<boolean>(false);
+	const [preserveTextBoxes, setPreserveTextBoxes] = useState<boolean>(true);
+	const [highlightBoxes, setHighlightBoxes] = useState<boolean>(false);
+	const [detectedBoxes, setDetectedBoxes] = useState<BoundingBox[]>([]);
+	const [isCompositing, setIsCompositing] = useState<boolean>(false);
+	const [compositeError, setCompositeError] = useState<string | null>(null);
+
+	const cleanCompositedDataRef = useRef<ImageData | null>(null);
+	const compositingTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
 
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 	const fileInputRef = useRef<HTMLInputElement>(null);
@@ -580,6 +794,7 @@ export default function ColorImageDitherer() {
 		const finalImageData = ctx.createImageData(width, height);
 		finalImageData.data.set(ditheredData);
 		ctx.putImageData(finalImageData, 0, 0);
+		cleanCompositedDataRef.current = finalImageData;
 
 		const scores = calculateQualityScores(
 			adjusted.data,
@@ -588,6 +803,40 @@ export default function ColorImageDitherer() {
 			height,
 		);
 		setCurrentScore(scores);
+
+		clearTimeout(compositingTimeoutRef.current);
+
+		if (!preserveTextBoxes) {
+			setDetectedBoxes([]);
+			setCompositeError(null);
+			setIsCompositing(false);
+			return;
+		}
+
+		setIsCompositing(true);
+		setCompositeError(null);
+
+		compositingTimeoutRef.current = setTimeout(async () => {
+			await executePreserveTextBoxes({
+				canvas,
+				adjusted,
+				width,
+				height,
+				activeColors,
+				highlightBoxes,
+				onSuccess: (boxes, compData, compScore) => {
+					setDetectedBoxes(boxes);
+					cleanCompositedDataRef.current = compData;
+					setCurrentScore(compScore);
+					setIsCompositing(false);
+				},
+				onError: (err) => {
+					console.warn("[color-image-ditherer] Text composite failed:", err);
+					setCompositeError("Text preservation failed");
+					setIsCompositing(false);
+				},
+			});
+		}, 300);
 	}, [
 		originalImage,
 		activeColors,
@@ -599,44 +848,64 @@ export default function ColorImageDitherer() {
 		brightness,
 		contrast,
 		saturation,
+		preserveTextBoxes,
+		highlightBoxes,
 	]);
 
-	const generateComparisonCards = useCallback(() => {
+	const generateComparisonCards = useCallback(async () => {
 		if (!originalImage) return;
 		setIsGeneratingComparison(true);
 
-		setTimeout(() => {
-			const { width, height } = originalImage;
-			const adjusted = getAdjustedImageData(
-				originalImage,
-				brightness[0] ?? 0,
-				contrast[0] ?? 0,
-				saturation[0] ?? 100,
-			);
-			if (!adjusted) {
+		const { width, height } = originalImage;
+		const adjusted = getAdjustedImageData(
+			originalImage,
+			brightness[0] ?? 0,
+			contrast[0] ?? 0,
+			saturation[0] ?? 100,
+		);
+		if (!adjusted) {
+			setIsGeneratingComparison(false);
+			return;
+		}
+
+		const bayerSize = resolveBayerSize(patternSize[0] ?? 4);
+
+		if (preserveTextBoxes) {
+			const batchResult = await fetchBatchComparisonCards({
+				adjusted,
+				width,
+				height,
+				activeColors,
+				colorMetric,
+				diffusionStrength: diffusionStrength[0] ?? 100,
+				bayerSize,
+				serpentine,
+			});
+			if (batchResult) {
+				setComparisonItems(batchResult.items);
+				setDetectedBoxes(batchResult.boxes);
 				setIsGeneratingComparison(false);
 				return;
 			}
+		}
 
-			const bayerSize = resolveBayerSize(patternSize[0] ?? 4);
-			const variations = generateAllDitheredVariations(adjusted.data, {
-				width,
-				height,
-				palette: activeColors,
-				colorMetric,
-				diffusionStrength: (diffusionStrength[0] ?? 100) / 100,
-				bayerPatternSize: bayerSize,
-				serpentine,
-			});
+		const variations = generateAllDitheredVariations(adjusted.data, {
+			width,
+			height,
+			palette: activeColors,
+			colorMetric,
+			diffusionStrength: (diffusionStrength[0] ?? 100) / 100,
+			bayerPatternSize: bayerSize,
+			serpentine,
+		});
 
-			const cardsWithDataUrl = renderVariationsToDataUrls(
-				variations,
-				width,
-				height,
-			);
-			setComparisonItems(cardsWithDataUrl);
-			setIsGeneratingComparison(false);
-		}, 10);
+		const cardsWithDataUrl = renderVariationsToDataUrls(
+			variations,
+			width,
+			height,
+		);
+		setComparisonItems(cardsWithDataUrl);
+		setIsGeneratingComparison(false);
 	}, [
 		originalImage,
 		brightness,
@@ -647,6 +916,7 @@ export default function ColorImageDitherer() {
 		colorMetric,
 		diffusionStrength,
 		serpentine,
+		preserveTextBoxes,
 	]);
 
 	const handleRankAlgorithms = useCallback(() => {
@@ -723,10 +993,21 @@ export default function ColorImageDitherer() {
 
 	const downloadAsPNG = () => {
 		if (!canvasRef.current) return;
-		triggerFileDownload(
-			canvasRef.current.toDataURL("image/png"),
-			`color-dithered-${selectedPaletteId}.png`,
-		);
+		const canvas = canvasRef.current;
+		const ctx = canvas.getContext("2d");
+		if (cleanCompositedDataRef.current && ctx && highlightBoxes) {
+			ctx.putImageData(cleanCompositedDataRef.current, 0, 0);
+			triggerFileDownload(
+				canvas.toDataURL("image/png"),
+				`color-dithered-${selectedPaletteId}.png`,
+			);
+			drawHighlightBoxes(ctx, detectedBoxes);
+		} else {
+			triggerFileDownload(
+				canvas.toDataURL("image/png"),
+				`color-dithered-${selectedPaletteId}.png`,
+			);
+		}
 	};
 
 	const downloadAsBMP = () => {
@@ -734,28 +1015,61 @@ export default function ColorImageDitherer() {
 		const canvas = canvasRef.current;
 		const ctx = canvas.getContext("2d");
 		if (!ctx) return;
-		const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-		triggerBmpDownload(
-			imageData.data,
-			canvas.width,
-			canvas.height,
-			`color-dithered-${selectedPaletteId}.bmp`,
-		);
+		if (cleanCompositedDataRef.current && highlightBoxes) {
+			ctx.putImageData(cleanCompositedDataRef.current, 0, 0);
+			const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+			triggerBmpDownload(
+				imageData.data,
+				canvas.width,
+				canvas.height,
+				`color-dithered-${selectedPaletteId}.bmp`,
+			);
+			drawHighlightBoxes(ctx, detectedBoxes);
+		} else {
+			const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+			triggerBmpDownload(
+				imageData.data,
+				canvas.width,
+				canvas.height,
+				`color-dithered-${selectedPaletteId}.bmp`,
+			);
+		}
 	};
 
 	const copyAsBase64 = () => {
-		copyCanvasAsBase64(
-			canvasRef.current,
-			() => {
-				setCopyStatus("Copied!");
-				setTimeout(() => setCopyStatus(""), 2000);
-			},
-			(err) => {
-				console.error("Error copying base64:", err);
-				setCopyStatus("Failed to copy");
-				setTimeout(() => setCopyStatus(""), 2000);
-			},
-		);
+		if (!canvasRef.current) return;
+		const canvas = canvasRef.current;
+		const ctx = canvas.getContext("2d");
+		if (cleanCompositedDataRef.current && ctx && highlightBoxes) {
+			ctx.putImageData(cleanCompositedDataRef.current, 0, 0);
+			copyCanvasAsBase64(
+				canvas,
+				() => {
+					setCopyStatus("Copied!");
+					setTimeout(() => setCopyStatus(""), 2000);
+					drawHighlightBoxes(ctx, detectedBoxes);
+				},
+				(err) => {
+					console.error("Error copying base64:", err);
+					setCopyStatus("Failed to copy");
+					setTimeout(() => setCopyStatus(""), 2000);
+					drawHighlightBoxes(ctx, detectedBoxes);
+				},
+			);
+		} else {
+			copyCanvasAsBase64(
+				canvasRef.current,
+				() => {
+					setCopyStatus("Copied!");
+					setTimeout(() => setCopyStatus(""), 2000);
+				},
+				(err) => {
+					console.error("Error copying base64:", err);
+					setCopyStatus("Failed to copy");
+					setTimeout(() => setCopyStatus(""), 2000);
+				},
+			);
+		}
 	};
 
 	const resetAdjustments = () => {
@@ -778,6 +1092,18 @@ export default function ColorImageDitherer() {
 	useEffect(() => {
 		if (originalImage) applyDithering();
 	}, [originalImage, applyDithering]);
+
+	useEffect(() => {
+		if (!canvasRef.current || !cleanCompositedDataRef.current) return;
+		const canvas = canvasRef.current;
+		const ctx = canvas.getContext("2d");
+		if (!ctx) return;
+
+		ctx.putImageData(cleanCompositedDataRef.current, 0, 0);
+		if (highlightBoxes && detectedBoxes.length > 0) {
+			drawHighlightBoxes(ctx, detectedBoxes);
+		}
+	}, [highlightBoxes, detectedBoxes]);
 
 	useEffect(() => {
 		if (originalImage && viewMode === "compare") {
@@ -1234,6 +1560,59 @@ export default function ColorImageDitherer() {
 										/>
 									</div>
 								)}
+
+								{/* Text Box Preservation */}
+								<div className="space-y-1.5 border-t pt-2.5">
+									<div className="flex items-center justify-between">
+										<div className="flex flex-col">
+											<label
+												htmlFor="preserve-text-toggle"
+												className="font-medium cursor-pointer text-xs"
+											>
+												Preserve Text Boxes
+											</label>
+											<span className="text-[10px] text-muted-foreground">
+												Snap typewriter labels & captions
+											</span>
+										</div>
+										<Switch
+											id="preserve-text-toggle"
+											checked={preserveTextBoxes}
+											onCheckedChange={setPreserveTextBoxes}
+										/>
+									</div>
+
+									{preserveTextBoxes && (
+										<div className="rounded-md bg-muted/40 p-2 text-[11px] space-y-1.5">
+											<div className="flex items-center justify-between">
+												<span className="text-muted-foreground">Status:</span>
+												<PreservationStatus
+													isCompositing={isCompositing}
+													compositeError={compositeError}
+													detectedBoxesCount={detectedBoxes.length}
+													onRetry={applyDithering}
+												/>
+											</div>
+
+											{detectedBoxes.length > 0 && (
+												<div className="flex items-center justify-between pt-1 border-t border-border/50">
+													<label
+														htmlFor="highlight-boxes"
+														className="text-[10px] text-muted-foreground cursor-pointer"
+													>
+														Highlight detected boxes
+													</label>
+													<Switch
+														id="highlight-boxes"
+														checked={highlightBoxes}
+														onCheckedChange={setHighlightBoxes}
+														className="scale-75"
+													/>
+												</div>
+											)}
+										</div>
+									)}
+								</div>
 
 								{/* Adjustments: Brightness, Contrast, Saturation */}
 								<div className="space-y-3 border-t pt-3">

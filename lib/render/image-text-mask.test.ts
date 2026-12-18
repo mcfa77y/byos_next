@@ -41,7 +41,7 @@ describe("image-text-mask", () => {
 		const boxes = detectTextBoxes(rgb, width, height);
 		const duration = performance.now() - start;
 
-		expect(boxes.length).toBe(1);
+		expect(boxes).toHaveLength(1);
 		expect(boxes[0]?.x).toBe(40);
 		expect(boxes[0]?.y).toBe(30);
 		expect(boxes[0]?.width).toBe(81);
@@ -66,7 +66,7 @@ describe("image-text-mask", () => {
 		}
 
 		const boxes = detectTextBoxes(rgb, width, height);
-		expect(boxes.length).toBe(0);
+		expect(boxes).toHaveLength(0);
 	});
 
 	it("composites snapped text boxes onto dithered data without diffusing error into text", () => {
