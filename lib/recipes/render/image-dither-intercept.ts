@@ -66,12 +66,14 @@ function resolveImageFit(props: ImageProps): ImageFitMode | undefined {
 	return resolveFitFromClassName(props.className);
 }
 
-function getImageStyles(props: ImageProps): {
+type ImageStyles = {
 	width?: number;
 	height?: number;
 	fit?: ImageFitMode;
 	filter?: string;
-} {
+};
+
+function getImageStyles(props: ImageProps): ImageStyles {
 	return {
 		width:
 			numericDimension(props.width) ?? numericDimension(props.style?.width),
@@ -199,6 +201,56 @@ function isClassComponent(type: unknown): boolean {
 	);
 }
 
+function cleanFilterStyle(nextProps: ImageProps, changed: boolean) {
+	if (
+		changed &&
+		nextProps.style &&
+		typeof nextProps.style === "object" &&
+		"filter" in nextProps.style
+	) {
+		const { filter: _filter, ...restStyle } = nextProps.style;
+		nextProps.style = restStyle;
+	}
+}
+
+async function rewriteImgElement({
+	props,
+	nextProps,
+	policy,
+	styles,
+	cache,
+	src,
+}: {
+	props: ImageProps;
+	nextProps: ImageProps;
+	policy: ImageDitherPolicy;
+	styles: ImageStyles;
+	cache: Map<string, Promise<string>>;
+	src: string;
+}) {
+	const ditherOverride =
+		typeof props["data-dither-algorithm"] === "string"
+			? props["data-dither-algorithm"]
+			: undefined;
+	const metricOverride =
+		typeof props["data-color-metric"] === "string"
+			? props["data-color-metric"]
+			: undefined;
+
+	nextProps["data-dither-algorithm"] = undefined;
+	nextProps["data-color-metric"] = undefined;
+
+	nextProps.src = await prepareSrc({
+		src,
+		policy,
+		ditherOverride,
+		metricOverride,
+		...styles,
+		cache,
+	});
+	cleanFilterStyle(nextProps, nextProps.src !== props.src);
+}
+
 async function rewriteNode(
 	node: React.ReactNode,
 	policy: ImageDitherPolicy,
@@ -220,35 +272,14 @@ async function rewriteNode(
 	const styles = getImageStyles(props);
 
 	if (type === "img" && typeof props.src === "string") {
-		const ditherOverride =
-			typeof props["data-dither-algorithm"] === "string"
-				? props["data-dither-algorithm"]
-				: undefined;
-		const metricOverride =
-			typeof props["data-color-metric"] === "string"
-				? props["data-color-metric"]
-				: undefined;
-
-		delete nextProps["data-dither-algorithm"];
-		delete nextProps["data-color-metric"];
-
-		nextProps.src = await prepareSrc({
-			src: props.src,
+		await rewriteImgElement({
+			props,
+			nextProps,
 			policy,
-			ditherOverride,
-			metricOverride,
-			...styles,
+			styles,
 			cache,
+			src: props.src,
 		});
-		if (
-			nextProps.src !== props.src &&
-			nextProps.style &&
-			typeof nextProps.style === "object" &&
-			"filter" in nextProps.style
-		) {
-			const { filter: _filter, ...restStyle } = nextProps.style;
-			nextProps.style = restStyle;
-		}
 	}
 
 	if (
@@ -261,15 +292,7 @@ async function rewriteNode(
 			...styles,
 			cache,
 		});
-		if (
-			nextProps.srcSet !== props.srcSet &&
-			nextProps.style &&
-			typeof nextProps.style === "object" &&
-			"filter" in nextProps.style
-		) {
-			const { filter: _filter, ...restStyle } = nextProps.style;
-			nextProps.style = restStyle;
-		}
+		cleanFilterStyle(nextProps, nextProps.srcSet !== props.srcSet);
 	}
 
 	if (props.children) {

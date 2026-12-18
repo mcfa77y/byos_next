@@ -67,12 +67,15 @@ export async function renderRecipeToImage({
 	if (resolved) {
 		const { definition, params, data } = resolved;
 		const baseSettings = definition.meta.renderSettings ?? null;
-		const renderSettings =
-			ditherMode === "server_img"
-				? { ...baseSettings, imageDither: "floyd-steinberg" as const }
-				: ditherMode
-					? { ...baseSettings, imageDither: false as const }
-					: baseSettings;
+		let renderSettings = baseSettings;
+		if (ditherMode === "server_img") {
+			renderSettings = {
+				...baseSettings,
+				imageDither: "floyd-steinberg" as const,
+			};
+		} else if (ditherMode) {
+			renderSettings = { ...baseSettings, imageDither: false as const };
+		}
 		const screen = createScreenProfile({
 			width: imageWidth,
 			height: imageHeight,
