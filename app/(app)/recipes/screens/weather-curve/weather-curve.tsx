@@ -48,11 +48,8 @@ function partitionTree(
 ) {
 	React.Children.forEach(node, (child) => {
 		if (!isValidElement(child)) return;
-		if (child.type === React.Fragment) {
-			const { children } = child.props as { children?: ReactNode };
-			partitionTree(children, svgChildren, textChildren);
-		} else if (child.type === "span") {
-			// Transparent structural grouping span used for semantic loop keys
+		if (child.type === React.Fragment || child.type === "span") {
+			// Transparent structural grouping or fragment
 			const { children } = child.props as { children?: ReactNode };
 			partitionTree(children, svgChildren, textChildren);
 		} else if (typeof child.type === "function") {
@@ -127,11 +124,6 @@ export default function WeatherCurve({
 		);
 	} else {
 		switch (selectedDesign) {
-			case "full":
-				content = (
-					<DesignFull viewHeight={viewHeight} view={view} hasGray={hasGray} />
-				);
-				break;
 			case "portrait":
 				content = (
 					<DesignPortrait

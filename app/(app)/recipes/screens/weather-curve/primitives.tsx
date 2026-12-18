@@ -89,7 +89,7 @@ export function trimToFit({
 	) {
 		trimmed = trimmed.slice(0, -1);
 	}
-	return `${trimmed.replace(/\s+$/, "")}…`;
+	return `${trimmed.trimEnd()}…`;
 }
 
 export const formatDegrees = (temp: number | null) =>
@@ -133,7 +133,7 @@ export function Rect({
 	height,
 	fill = INK,
 	rx,
-}: RectOptions): ReactElement {
+}: Readonly<RectOptions>): ReactElement {
 	return <rect x={x} y={y} width={width} height={height} fill={fill} rx={rx} />;
 }
 
@@ -174,7 +174,7 @@ export function createPrimitives({
 		fill = INK,
 		anchor,
 		letterSpacing: _letterSpacing,
-	}: TextRenderOptions): ReactElement {
+	}: Readonly<TextRenderOptions>): ReactElement {
 		const scaledFontSize = size * scale;
 		const scaledTextWidth =
 			estimateTextWidth({
@@ -211,7 +211,13 @@ export function createPrimitives({
 	}
 
 	/** Big current temperature; shrinks only if it would run into the icon. */
-	function BigTemp({ x, y, size, maxRight, currentTemp }: BigTempOptions) {
+	function BigTemp({
+		x,
+		y,
+		size,
+		maxRight,
+		currentTemp,
+	}: Readonly<BigTempOptions>) {
 		const tempText = formatDegrees(currentTemp);
 		const letterSpacing = BIG_TEMP_LETTER_SPACING_FACTOR * size;
 		const estimatedWidth =

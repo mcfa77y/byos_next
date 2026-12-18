@@ -129,7 +129,7 @@ export function Stats({
 	day,
 	uvColumnXs,
 	view,
-}: StatsOptions): ReactElement {
+}: Readonly<StatsOptions>): ReactElement {
 	const { Txt } = view;
 	const showUv = view.showUv && uvColumnXs && day.uv != null;
 	const items: [string, string][] = [
@@ -219,7 +219,7 @@ export function Footer({
 	textY,
 	fontSize,
 	view,
-}: FooterOptions): ReactElement {
+}: Readonly<FooterOptions>): ReactElement {
 	const { Txt } = view;
 	return (
 		<>
@@ -251,12 +251,85 @@ export interface ChartOptions {
 }
 
 /** 7-day chart: highs, lows, chance of rain, one icon per day. */
+function buildGridLines(
+	geom: ChartGeom,
+	dayCount: number,
+	columnWidth: number,
+	hasGray: boolean,
+): ReactElement[] {
+	const lines: ReactElement[] = [];
+	for (let index = 1; index < dayCount; index++) {
+		const gridX = Math.floor(geom.startX + columnWidth * index) + 0.5;
+		lines.push(
+			<line
+				key={`grid-${index}`}
+				x1={gridX}
+				y1={geom.gridTop}
+				x2={gridX}
+				y2={geom.baseY}
+				stroke={hasGray ? GRAY : INK}
+				strokeWidth={1}
+			/>,
+		);
+	}
+	return lines;
+}
+
+function buildRainDottedLine(
+	geom: ChartGeom,
+	rainEnabled: boolean,
+	hasColor: boolean,
+): ReactElement[] {
+	if (!rainEnabled) return [];
+	const dots: ReactElement[] = [];
+	for (let x = geom.startX; x < geom.endX; x += 4) {
+		dots.push(
+			<Rect
+				key={`rain-dot-${x}`}
+				x={x}
+				y={geom.rainTopY}
+				width={1}
+				height={1}
+				fill={hasColor ? COLOR_BLUE : INK}
+			/>,
+		);
+	}
+	return dots;
+}
+
+function buildLegendElement(geom: ChartGeom, view: View): ReactElement | null {
+	if (!geom.showLegend || !view.hasRain) return null;
+	const { Txt } = view;
+	const legendWidth =
+		estimateTextWidth({ text: view.i18n.legend, size: 11, weight: 500 }) + 10;
+	return (
+		<>
+			<Rect
+				x={geom.endX - legendWidth - 5}
+				y={geom.rainTopY + 3}
+				width={legendWidth + 5}
+				height={16}
+				fill={PAPER}
+			/>
+			<Txt
+				x={geom.endX - 5}
+				y={geom.rainTopY + 15}
+				content={view.i18n.legend}
+				size={11}
+				weight={500}
+				anchor="end"
+				fill={view.hasColor ? COLOR_BLUE : INK}
+			/>
+		</>
+	);
+}
+
 export function Chart({
 	days,
 	geom,
 	view,
 	hasGray,
-}: ChartOptions): ReactElement {
+}: Readonly<ChartOptions>): ReactElement {
 	const { Txt } = view;
 	const dayCount = days.length;
 	const columnWidth = (geom.endX - geom.startX) / dayCount;
@@ -285,63 +358,13 @@ export function Chart({
 		];
 	};
 
-	const gridLines: ReactElement[] = [];
-	for (let index = 1; index < dayCount; index++) {
-		const gridX = Math.floor(geom.startX + columnWidth * index) + 0.5;
-		gridLines.push(
-			<line
-				key={`grid-${index}`}
-				x1={gridX}
-				y1={geom.gridTop}
-				x2={gridX}
-				y2={geom.baseY}
-				stroke={hasGray ? GRAY : INK}
-				strokeWidth={1}
-			/>,
-		);
-	}
-
-	const rainDottedLine: ReactElement[] = [];
-	if (view.hasRain) {
-		for (let x = geom.startX; x < geom.endX; x += 4) {
-			rainDottedLine.push(
-				<Rect
-					key={`rain-dot-${x}`}
-					x={x}
-					y={geom.rainTopY}
-					width={1}
-					height={1}
-					fill={view.hasColor ? COLOR_BLUE : INK}
-				/>,
-			);
-		}
-	}
-
-	let legendElement: ReactElement | null = null;
-	if (geom.showLegend && view.hasRain) {
-		const legendWidth =
-			estimateTextWidth({ text: view.i18n.legend, size: 11, weight: 500 }) + 10;
-		legendElement = (
-			<>
-				<Rect
-					x={geom.endX - legendWidth - 5}
-					y={geom.rainTopY + 3}
-					width={legendWidth + 5}
-					height={16}
-					fill={PAPER}
-				/>
-				<Txt
-					x={geom.endX - 5}
-					y={geom.rainTopY + 15}
-					content={view.i18n.legend}
-					size={11}
-					weight={500}
-					anchor="end"
-					fill={view.hasColor ? COLOR_BLUE : INK}
-				/>
-			</>
-		);
-	}
+	const gridLines = buildGridLines(geom, dayCount, columnWidth, hasGray);
+	const rainDottedLine = buildRainDottedLine(
+		geom,
+		view.hasRain,
+		Boolean(view.hasColor),
+	);
+	const legendElement = buildLegendElement(geom, view);
 
 	return (
 		<>
@@ -357,7 +380,11 @@ export function Chart({
 							withChartEnds(days.map((day) => rainToY(day.rain || 0))),
 						)}
 						fill="none"
-						stroke={view.hasColor ? COLOR_BLUE : hasGray ? GRAY : INK}
+						stroke={(() => {
+							if (view.hasColor) return COLOR_BLUE;
+							if (hasGray) return GRAY;
+							return INK;
+						})()}
 						strokeWidth={1}
 					/>
 				</>
@@ -397,7 +424,7 @@ export function Chart({
 						geom.pillHeight * 0.6,
 				);
 				return (
-					<span key={`day-${index}`}>
+					<span key={`day-${day.label}-${day.high}-${day.low}`}>
 						<circle
 							cx={centerX}
 							cy={highY}
@@ -485,7 +512,7 @@ export function DayRows({
 	firstBaselineY,
 	rowPitch,
 	view,
-}: DayRowsOptions): ReactElement | null {
+}: Readonly<DayRowsOptions>): ReactElement | null {
 	const { Txt } = view;
 	const rows = view.days.slice(ROW_DAYS_START_INDEX, ROW_DAYS_END_INDEX);
 	if (!rows.length) return null;
@@ -510,7 +537,7 @@ export function DayRows({
 				const barLowX = tempToBarX(day.low ?? 0);
 				const barHighX = tempToBarX(day.high ?? 0);
 				return (
-					<span key={`day-row-${index}`}>
+					<span key={`day-row-${day.label}-${day.high}-${day.low}`}>
 						<Txt
 							x={24}
 							y={baselineY}
@@ -588,7 +615,7 @@ export function DayRows({
 }
 
 /** Today block shared by the list/portrait/column designs (y 0–208). */
-export function TodayBlock({ view }: { view: View }): ReactElement {
+export function TodayBlock({ view }: Readonly<{ view: View }>): ReactElement {
 	const { Txt, BigTemp } = view;
 	const dateWidth = estimateTextWidth({ text: view.dateShort, size: 14 });
 	const station = trimToFit({

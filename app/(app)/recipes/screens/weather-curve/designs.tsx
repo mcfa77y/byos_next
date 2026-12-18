@@ -42,7 +42,7 @@ export function DesignFull({
 	viewHeight,
 	view,
 	hasGray = false,
-}: DesignOptions): ReactElement {
+}: Readonly<DesignOptions>): ReactElement {
 	const { Txt, BigTemp } = view;
 	const today = view.days[0];
 	const tomorrow = view.days[1];
@@ -193,7 +193,7 @@ export function DesignPortrait({
 	viewHeight,
 	view,
 	hasGray = false,
-}: DesignOptions): ReactElement {
+}: Readonly<DesignOptions>): ReactElement {
 	const baseY = viewHeight - 86;
 	const extraHeight = Math.max(0, baseY - 78 - 262 - 420) / 2;
 	return (
@@ -247,10 +247,10 @@ export function DesignPortrait({
 export function DesignColumn({
 	viewHeight,
 	view,
-}: {
+}: Readonly<{
 	viewHeight: number;
 	view: View;
-}): ReactElement {
+}>): ReactElement {
 	const { Txt } = view;
 	const days = view.days;
 	const dayCount = days.length;
@@ -301,7 +301,7 @@ export function DesignColumn({
 					estimateTextWidth({ text: day.label, size: 15, weight: 600 }) + 14,
 				);
 				return (
-					<span key={`col-day-${index}`}>
+					<span key={`col-day-${day.label}-${day.high}-${day.low}`}>
 						{isFirst ? (
 							<>
 								<Rect
@@ -407,10 +407,10 @@ export function DesignColumn({
 export function DesignList({
 	viewHeight,
 	view,
-}: {
+}: Readonly<{
 	viewHeight: number;
 	view: View;
-}): ReactElement {
+}>): ReactElement {
 	const extraHeight = viewHeight - 480;
 	return (
 		<>
@@ -436,7 +436,7 @@ export function DesignWide({
 	viewHeight,
 	view,
 	hasGray = false,
-}: DesignOptions): ReactElement {
+}: Readonly<DesignOptions>): ReactElement {
 	const { Txt, BigTemp } = view;
 	const extraHeight = viewHeight - 240;
 	return (
@@ -522,10 +522,10 @@ export function DesignWide({
 export function DesignQuadrant({
 	viewHeight,
 	view,
-}: {
+}: Readonly<{
 	viewHeight: number;
 	view: View;
-}): ReactElement {
+}>): ReactElement {
 	const { Txt, BigTemp } = view;
 	const extraHeight = viewHeight - 240;
 	const dateWidth = estimateTextWidth({ text: view.dateShort, size: 14 });

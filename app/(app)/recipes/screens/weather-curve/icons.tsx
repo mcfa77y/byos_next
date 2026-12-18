@@ -178,95 +178,75 @@ export interface IconOptions {
 	hasColor?: boolean;
 }
 
-export function Icon({
-	name,
-	centerX,
-	centerY,
-	scaleFactor,
-	strokeWidth,
-	hasColor = false,
-}: IconOptions) {
-	const spec = ICONS[name] || ICONS.cloudy;
-	const children: ReactNode[] = [];
-	const add = (
-		tag: "line" | "path" | "circle",
-		attributes: Record<string, string | number>,
-	) => {
-		const idx = children.length;
-		if (tag === "line") {
-			children.push(<line key={idx} {...attributes} />);
-		} else if (tag === "path") {
-			children.push(<path key={idx} {...attributes} />);
-		} else {
-			children.push(<circle key={idx} {...attributes} />);
-		}
-	};
+type ElementAdder = (
+	tag: "line" | "path" | "circle",
+	attributes: Record<string, string | number>,
+) => void;
 
-	if (spec.sun) {
-		const sun = spec.sun;
-		add("circle", {
-			cx: sun[0],
-			cy: sun[1],
-			r: sun[2],
+function renderSun(add: ElementAdder, sun: number[], hasColor: boolean) {
+	add("circle", {
+		cx: sun[0],
+		cy: sun[1],
+		r: sun[2],
+		stroke: INK,
+		fill: hasColor ? COLOR_YELLOW : "none",
+		vectorEffect: "non-scaling-stroke",
+	});
+	for (let i = 0; i < 8; i++) {
+		const angle = (i * Math.PI) / 4;
+		const cos = Math.cos(angle);
+		const sin = Math.sin(angle);
+		add("line", {
+			x1: sun[0] + cos * sun[3],
+			y1: sun[1] + sin * sun[3],
+			x2: sun[0] + cos * sun[4],
+			y2: sun[1] + sin * sun[4],
 			stroke: INK,
-			fill: hasColor ? COLOR_YELLOW : "none",
-			vectorEffect: "non-scaling-stroke",
-		});
-		for (let i = 0; i < 8; i++) {
-			const angle = (i * Math.PI) / 4;
-			const cos = Math.cos(angle);
-			const sin = Math.sin(angle);
-			add("line", {
-				x1: sun[0] + cos * sun[3],
-				y1: sun[1] + sin * sun[3],
-				x2: sun[0] + cos * sun[4],
-				y2: sun[1] + sin * sun[4],
-				stroke: INK,
-				vectorEffect: "non-scaling-stroke",
-			});
-		}
-	}
-	if (spec.moon) {
-		add("path", {
-			d: moonPath(spec.moon),
-			stroke: INK,
-			fill: hasColor ? COLOR_YELLOW : "none",
 			vectorEffect: "non-scaling-stroke",
 		});
 	}
-	if (spec.cloud) {
-		const pathData = cloudPath(spec.cloud);
-		if (spec.sun || spec.moon) {
-			add("path", {
-				d: pathData,
-				fill: PAPER,
-				stroke: PAPER,
-				strokeWidth: strokeWidth + 0.6,
-				vectorEffect: "non-scaling-stroke",
-			});
-		}
+}
+
+function renderCloud(
+	add: ElementAdder,
+	cloud: number[],
+	underlay: boolean,
+	strokeWidth: number,
+) {
+	const pathData = cloudPath(cloud);
+	if (underlay) {
 		add("path", {
 			d: pathData,
 			fill: PAPER,
+			stroke: PAPER,
+			strokeWidth: strokeWidth + 0.6,
 			vectorEffect: "non-scaling-stroke",
 		});
 	}
-	if (spec.drops) {
-		const drops = spec.drops;
-		const dropColor = hasColor ? COLOR_BLUE : INK;
-		for (let j = -1; j <= 1; j++) {
-			const x = drops[0] + j * drops[1];
-			add("line", {
-				x1: x + drops[4] / 2,
-				y1: drops[2],
-				x2: x - drops[4] / 2,
-				y2: drops[3],
-				stroke: dropColor,
-				vectorEffect: "non-scaling-stroke",
-			});
-		}
+	add("path", {
+		d: pathData,
+		fill: PAPER,
+		vectorEffect: "non-scaling-stroke",
+	});
+}
+
+function renderDrops(add: ElementAdder, drops: number[], hasColor: boolean) {
+	const dropColor = hasColor ? COLOR_BLUE : INK;
+	for (let j = -1; j <= 1; j++) {
+		const x = drops[0] + j * drops[1];
+		add("line", {
+			x1: x + drops[4] / 2,
+			y1: drops[2],
+			x2: x - drops[4] / 2,
+			y2: drops[3],
+			stroke: dropColor,
+			vectorEffect: "non-scaling-stroke",
+		});
 	}
-	for (const lineCoords of spec.lines || []) {
+}
+
+function renderLines(add: ElementAdder, lines?: number[][], hasColor = false) {
+	for (const lineCoords of lines || []) {
 		add("line", {
 			x1: lineCoords[0],
 			y1: lineCoords[1],
@@ -276,8 +256,15 @@ export function Icon({
 			vectorEffect: "non-scaling-stroke",
 		});
 	}
-	for (const pathData of spec.paths || []) {
-		const isThunder = name === "thunderstorm";
+}
+
+function renderPaths(
+	add: ElementAdder,
+	paths?: string[],
+	hasColor = false,
+	isThunder = false,
+) {
+	for (const pathData of paths || []) {
 		add("path", {
 			d: pathData,
 			stroke: hasColor && isThunder ? COLOR_YELLOW : INK,
@@ -285,7 +272,14 @@ export function Icon({
 			vectorEffect: "non-scaling-stroke",
 		});
 	}
-	for (const point of spec.dots || []) {
+}
+
+function renderDots(
+	children: ReactNode[],
+	dots?: number[][],
+	hasColor = false,
+) {
+	for (const point of dots || []) {
 		children.push(
 			<circle
 				key={children.length}
@@ -297,7 +291,10 @@ export function Icon({
 			/>,
 		);
 	}
-	for (const ring of spec.rings || []) {
+}
+
+function renderRings(add: ElementAdder, rings?: number[][], hasColor = false) {
+	for (const ring of rings || []) {
 		add("circle", {
 			cx: ring[0],
 			cy: ring[1],
@@ -306,6 +303,47 @@ export function Icon({
 			vectorEffect: "non-scaling-stroke",
 		});
 	}
+}
+
+export function Icon({
+	name,
+	centerX,
+	centerY,
+	scaleFactor,
+	strokeWidth,
+	hasColor = false,
+}: Readonly<IconOptions>) {
+	const spec = ICONS[name] || ICONS.cloudy;
+	const children: ReactNode[] = [];
+	const add: ElementAdder = (tag, attributes) => {
+		const idx = children.length;
+		if (tag === "line") {
+			children.push(<line key={idx} {...attributes} />);
+		} else if (tag === "path") {
+			children.push(<path key={idx} {...attributes} />);
+		} else {
+			children.push(<circle key={idx} {...attributes} />);
+		}
+	};
+
+	if (spec.sun) renderSun(add, spec.sun, hasColor);
+	if (spec.moon) {
+		add("path", {
+			d: moonPath(spec.moon),
+			stroke: INK,
+			fill: hasColor ? COLOR_YELLOW : "none",
+			vectorEffect: "non-scaling-stroke",
+		});
+	}
+	if (spec.cloud) {
+		renderCloud(add, spec.cloud, Boolean(spec.sun || spec.moon), strokeWidth);
+	}
+	if (spec.drops) renderDrops(add, spec.drops, hasColor);
+
+	renderLines(add, spec.lines, hasColor);
+	renderPaths(add, spec.paths, hasColor, name === "thunderstorm");
+	renderDots(children, spec.dots, hasColor);
+	renderRings(add, spec.rings, hasColor);
 	return (
 		<g
 			transform={`translate(${centerX} ${centerY}) scale(${scaleFactor})`}
@@ -341,7 +379,7 @@ export function Drop({
 	height,
 	filled,
 	color = INK,
-}: DropOptions) {
+}: Readonly<DropOptions>) {
 	const topY = centerY - height / 2;
 	const width = height * DROP_WIDTH_TO_HEIGHT_RATIO;
 	const bottomRadius = width / 2;
